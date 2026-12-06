@@ -10,6 +10,8 @@ import { koppelingRoutes } from './routes/koppeling.js';
 import { schermRoutes } from './routes/schermen.js';
 import { HaBron } from './ha/bron.js';
 import { HaWebSocketClient } from './ha/client.js';
+import { metRegelaar } from './regelaar/bron.js';
+import { SchaduwRegelaar } from './regelaar/regelaar.js';
 import { registerWeb } from './web.js';
 
 export interface BuildAppOptions {
@@ -44,11 +46,19 @@ export async function buildApp({
 
   // Home Assistant (alleen lezen) als HA_URL en HA_TOKEN zijn ingevuld; anders voorbeelddata.
   let ha: HaBron | null = null;
+  let schermBron: GegevensBron = bron ?? voorbeeldBron;
   if (!bron && config.ha) {
     const client = new HaWebSocketClient(config.ha.url, config.ha.token, app.log);
     ha = new HaBron({ lezer: client, overschrijvingen: config.ha.overschrijvingen, log: app.log });
     app.addHook('onClose', async () => client.close());
     app.log.info({ haUrl: config.ha.url }, 'Gegevens live uit Home Assistant (alleen lezen)');
+
+    // Zonnesturing in SCHADUWMODUS: rekent en logt elke minuut, bedient niets.
+    const haBron = ha;
+    const regelaar = new SchaduwRegelaar({ meet: (nu) => haBron.meting(nu), log: app.log });
+    app.addHook('onReady', async () => regelaar.start());
+    app.addHook('onClose', async () => regelaar.stop());
+    schermBron = metRegelaar(ha, regelaar);
   } else if (!bron) {
     app.log.info('Geen HA_URL/HA_TOKEN: de schermen tonen voorbeelddata');
   }
@@ -67,7 +77,7 @@ export async function buildApp({
         // Daarna de rol uit de eigen gebruikerslijst (beheerder of gast).
         registerRolGuard(protectedApi, { accessCheck, beheerders: config.beheerders });
         await protectedApi.register(meRoutes, { accessCheck });
-        await protectedApi.register(schermRoutes, { bron: bron ?? ha ?? voorbeeldBron });
+        await protectedApi.register(schermRoutes, { bron: schermBron });
         await protectedApi.register(koppelingRoutes, { ha, haUrl: config.ha?.url ?? null });
       });
     },

@@ -6,11 +6,13 @@ import {
   type KamerId,
   type Klimaat,
   type KlimaatKaart,
+  type LogRegel,
   type Overzicht,
   type StroomNu,
   type Weer,
 } from '@thuis/shared';
 import type { GegevensBron } from '../bron.js';
+import type { RegelaarMeting } from '../regelaar/regelaar.js';
 import { energiePerUur, getal, reeks, urenVoorGrafiek, vandaagUitUren, watt, type UurEnergie } from './berekening.js';
 import type { HaLezer, HaState, HaStatistiekPunt, HaVerwachtingDag } from './client.js';
 import { paneelNamen, zoekEntiteiten, type Entiteiten } from './entiteiten.js';
@@ -133,6 +135,26 @@ export class HaBron implements GegevensBron {
       perMaand: maanden,
       panelenVandaag,
     };
+  }
+
+  /** Metingen voor de regelaar van de zonnesturing. */
+  async meting(nu: Date): Promise<RegelaarMeting> {
+    const states = await this.haalStates(nu.getTime());
+    const e = this.kaart(states);
+    const s = this.zoeker(states);
+    if (!e.netTerugVermogen && !e.netAfnameVermogen) throw new Error('geen P1-meter gevonden in Home Assistant');
+    const stroom = this.stroom(e, s);
+    const w = s(e.weer);
+    const buiten = getal(s(e.buitenTemperatuur)) ?? (typeof w?.attributes.temperature === 'number' ? w.attributes.temperature : null);
+    return {
+      nettoW: stroom.terugleveringW - stroom.afnameW,
+      buitenC: buiten,
+      kamerC: { woonkamer: getal(s(e.woonkamerTemperatuur)), slaapkamer: getal(s(e.slaapkamerTemperatuur)) },
+    };
+  }
+
+  async logboek(): Promise<LogRegel[]> {
+    return [];
   }
 
   async klimaat(nu: Date): Promise<Klimaat> {

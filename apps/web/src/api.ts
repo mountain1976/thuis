@@ -3,6 +3,7 @@ import {
   type Energie,
   type HealthResponse,
   type Klimaat,
+  type LogRegel,
   type MeResponse,
   type Overzicht,
 } from '@thuis/shared';
@@ -27,3 +28,5 @@ export const fetchOverzicht = (signal?: AbortSignal) => haal<Overzicht>('/overzi
 export const fetchEnergie = (signal?: AbortSignal) => haal<Energie>('/energie', signal);
 
 export const fetchKlimaat = (signal?: AbortSignal) => haal<Klimaat>('/klimaat', signal);
+
+export const fetchLogboek = (signal?: AbortSignal) => haal<LogRegel[]>('/logboek', signal);
