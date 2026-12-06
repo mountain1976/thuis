@@ -13,6 +13,8 @@ export interface AppConfig {
   logLevel: string;
   version: string;
   access: AccessConfig;
+  /** E-mailadressen van de beheerders (kleine letters). Tijdelijk, tot de gebruikerstabel er is. */
+  beheerders: string[];
   /** Map met de gebouwde web-app (apps/web/dist); null = geen statische bestanden. */
   webDistDir: string | null;
 }
@@ -66,12 +68,24 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     );
   }
 
+  const beheerders = (env.BEHEERDERS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e !== '');
+  if (access.enabled && beheerders.length === 0) {
+    throw new Error(
+      'CF_ACCESS_ENABLED staat aan, maar BEHEERDERS is leeg. ' +
+        'Zet de e-mailadressen van de beheerders in BEHEERDERS (komma-gescheiden).',
+    );
+  }
+
   return {
     host: env.HOST || '0.0.0.0',
     port: parsePort(env.PORT, 3000),
     logLevel: env.LOG_LEVEL || 'info',
     version: env.APP_VERSION || readVersion(),
     access,
+    beheerders,
     webDistDir: env.WEB_DIST_DIR?.trim() || null,
   };
 }

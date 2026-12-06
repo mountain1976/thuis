@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { API_PREFIX } from '@thuis/shared';
 import type { AppConfig } from './config.js';
 import { createAccessVerifier, registerAccessGuard, type AccessVerifier } from './auth/cfAccess.js';
+import { registerRolGuard } from './auth/rollen.js';
 import { healthRoutes } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
 import { registerWeb } from './web.js';
@@ -30,6 +31,7 @@ export async function buildApp({ config, logger = true, accessVerifier }: BuildA
   }
 
   app.decorateRequest('accessUser', null);
+  app.decorateRequest('rol', null);
 
   await app.register(
     async (api) => {
@@ -39,6 +41,8 @@ export async function buildApp({ config, logger = true, accessVerifier }: BuildA
 
       await api.register(async (protectedApi) => {
         if (verify) registerAccessGuard(protectedApi, verify);
+        // Daarna de rol uit de eigen gebruikerslijst (beheerder of gast).
+        registerRolGuard(protectedApi, { accessCheck, beheerders: config.beheerders });
         await protectedApi.register(meRoutes, { accessCheck });
       });
     },

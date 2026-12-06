@@ -32,9 +32,9 @@ afterEach(async () => {
 });
 
 function sign(
-  overrides: { aud?: string; iss?: string; exp?: string | number; key?: CryptoKey } = {},
+  overrides: { aud?: string; iss?: string; exp?: string | number; key?: CryptoKey; email?: string } = {},
 ): Promise<string> {
-  return new SignJWT({ email: 'beheerder@example.com' })
+  return new SignJWT({ email: overrides.email ?? 'beheerder@example.com' })
     .setProtectedHeader({ alg: 'RS256', kid: 'test' })
     .setSubject('user-1')
     .setIssuer(overrides.iss ?? TEAM)
@@ -49,6 +49,7 @@ async function appWithAccess(): Promise<FastifyInstance> {
     CF_ACCESS_ENABLED: 'true',
     CF_ACCESS_TEAM_DOMAIN: TEAM,
     CF_ACCESS_AUD: AUD,
+    BEHEERDERS: 'Beheerder@Example.com, partner@example.com',
   });
   return buildApp({ config, logger: false, accessVerifier: verifier });
 }
@@ -76,7 +77,7 @@ describe('Cloudflare Access-controle aan', () => {
       headers: { [ACCESS_HEADER]: await sign() },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json<MeResponse>()).toEqual({ email: 'beheerder@example.com', accessCheck: true });
+    expect(res.json<MeResponse>()).toEqual({ email: 'beheerder@example.com', rol: 'beheerder', accessCheck: true });
   });
 
   it.each([
@@ -92,6 +93,17 @@ describe('Cloudflare Access-controle aan', () => {
       headers: { [ACCESS_HEADER]: await sign(overrides()) },
     });
     expect(res.statusCode).toBe(401);
+  });
+
+  it('weigert een geldige token van iemand die niet in de gebruikerslijst staat', async () => {
+    app = await appWithAccess();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/me',
+      headers: { [ACCESS_HEADER]: await sign({ email: 'onbekend@example.com' }) },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({ error: 'Forbidden' });
   });
 
   it('weigert rommel in de header', async () => {
@@ -110,7 +122,7 @@ describe('Cloudflare Access-controle uit', () => {
     app = await buildApp({ config: loadConfig({ CF_ACCESS_ENABLED: 'false' }), logger: false });
     const res = await app.inject({ method: 'GET', url: '/api/me' });
     expect(res.statusCode).toBe(200);
-    expect(res.json<MeResponse>()).toEqual({ email: null, accessCheck: false });
+    expect(res.json<MeResponse>()).toEqual({ email: null, rol: 'beheerder', accessCheck: false });
   });
 });
 
@@ -120,8 +132,12 @@ describe('configuratie', () => {
   });
 
   it('normaliseert het team-domein', () => {
-    const config = loadConfig({ CF_ACCESS_TEAM_DOMAIN: 'thuis.cloudflareaccess.com/', CF_ACCESS_AUD: 'x' });
+    const config = loadConfig({ CF_ACCESS_TEAM_DOMAIN: 'thuis.cloudflareaccess.com/', CF_ACCESS_AUD: 'x', BEHEERDERS: 'a@example.com' });
     expect(config.access.teamDomain).toBe('https://thuis.cloudflareaccess.com');
+  });
+
+  it('eist BEHEERDERS als de controle aanstaat', () => {
+    expect(() => loadConfig({ CF_ACCESS_TEAM_DOMAIN: TEAM, CF_ACCESS_AUD: AUD })).toThrow(/BEHEERDERS/);
   });
 
   it('weigert een onduidelijke waarde voor CF_ACCESS_ENABLED', () => {
