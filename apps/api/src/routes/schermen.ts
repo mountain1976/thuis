@@ -14,22 +14,30 @@ function magHistorieZien(request: FastifyRequest, reply: FastifyReply): boolean 
   return false;
 }
 
+/** Haalt de gegevens op; is Home Assistant niet bereikbaar, dan 503 met een Nederlandse melding. */
+async function lever<T>(request: FastifyRequest, reply: FastifyReply, haal: () => Promise<T>): Promise<T | undefined> {
+  if (!magHistorieZien(request, reply)) return;
+  reply.header('Cache-Control', 'no-store');
+  try {
+    return await haal();
+  } catch (err) {
+    request.log.warn({ err: (err as Error).message }, 'Gegevens ophalen uit Home Assistant mislukt');
+    void reply.code(503).send({
+      error: 'Service Unavailable',
+      message: `Home Assistant is niet bereikbaar: ${(err as Error).message}`,
+    } satisfies ApiError);
+    return;
+  }
+}
+
 export const schermRoutes: FastifyPluginAsync<{ bron: GegevensBron }> = async (app, opts) => {
-  app.get('/overzicht', async (request, reply): Promise<Overzicht | undefined> => {
-    if (!magHistorieZien(request, reply)) return;
-    reply.header('Cache-Control', 'no-store');
-    return opts.bron.overzicht(new Date());
-  });
-
-  app.get('/energie', async (request, reply): Promise<Energie | undefined> => {
-    if (!magHistorieZien(request, reply)) return;
-    reply.header('Cache-Control', 'no-store');
-    return opts.bron.energie(new Date());
-  });
-
-  app.get('/klimaat', async (request, reply): Promise<Klimaat | undefined> => {
-    if (!magHistorieZien(request, reply)) return;
-    reply.header('Cache-Control', 'no-store');
-    return opts.bron.klimaat(new Date());
-  });
+  app.get('/overzicht', (request, reply): Promise<Overzicht | undefined> =>
+    lever(request, reply, () => opts.bron.overzicht(new Date())),
+  );
+  app.get('/energie', (request, reply): Promise<Energie | undefined> =>
+    lever(request, reply, () => opts.bron.energie(new Date())),
+  );
+  app.get('/klimaat', (request, reply): Promise<Klimaat | undefined> =>
+    lever(request, reply, () => opts.bron.klimaat(new Date())),
+  );
 };

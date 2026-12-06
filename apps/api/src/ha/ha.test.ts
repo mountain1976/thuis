@@ -1,0 +1,266 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import type { Energie, Overzicht } from '@thuis/shared';
+import { buildApp } from '../app.js';
+import { loadConfig } from '../config.js';
+import type { KoppelingStatus } from '../routes/koppeling.js';
+import { energiePerUur, vandaagUitUren, watt } from './berekening.js';
+import { HaBron } from './bron.js';
+import {
+  HaWebSocketClient,
+  websocketUrl,
+  type HaLezer,
+  type HaState,
+  type HaStatistiekPunt,
+  type HaStatistiekVraag,
+} from './client.js';
+import { leesOverschrijvingen, paneelNamen, zoekEntiteiten } from './entiteiten.js';
+import { beginJaar, middernacht } from './tijd.js';
+
+const s = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): HaState => ({
+  entity_id,
+  state,
+  attributes,
+});
+
+const INVERTERS = ['122301000001', '122301000002', '122301000003'];
+
+/** States zoals Enphase Envoy, DSMR en Netatmo ze in Home Assistant aanmaken. */
+const STATES: HaState[] = [
+  s('sensor.envoy_122300000000_current_power_production', '2840', { device_class: 'power', unit_of_measurement: 'W' }),
+  s('sensor.envoy_122300000000_current_power_consumption', '1500', { device_class: 'power', unit_of_measurement: 'W' }),
+  s('sensor.envoy_122300000000_energy_production_today', '14.2', { device_class: 'energy', unit_of_measurement: 'kWh' }),
+  s('sensor.envoy_122300000000_lifetime_energy_production', '12.3', { device_class: 'energy', unit_of_measurement: 'MWh' }),
+  ...INVERTERS.flatMap((n, i) => [
+    s(`sensor.inverter_${n}`, String(280 + i), { device_class: 'power', unit_of_measurement: 'W' }),
+    s(`sensor.inverter_${n}_energy_production_today`, String(1400 + i), { device_class: 'energy', unit_of_measurement: 'Wh' }),
+  ]),
+  s('sensor.electricity_meter_power_consumption', '0.0', { device_class: 'power', unit_of_measurement: 'kW' }),
+  s('sensor.electricity_meter_power_production', '1.27', { device_class: 'power', unit_of_measurement: 'kW' }),
+  s('sensor.electricity_meter_energy_consumption_tarif_1', '1000', { device_class: 'energy' }),
+  s('sensor.electricity_meter_energy_consumption_tarif_2', '2000', { device_class: 'energy' }),
+  s('sensor.electricity_meter_energy_production_tarif_1', '500', { device_class: 'energy' }),
+  s('sensor.electricity_meter_energy_production_tarif_2', '600', { device_class: 'energy' }),
+  s('sensor.gas_meter_gas_consumption', '3000', { device_class: 'gas' }),
+  s('sensor.woonkamer_temperature', '19.4', { device_class: 'temperature', friendly_name: 'Woonkamer Temperatuur' }),
+  s('sensor.woonkamer_humidity', '48', { device_class: 'humidity' }),
+  s('sensor.woonkamer_co2', '640', { device_class: 'carbon_dioxide' }),
+  s('sensor.slaapkamer_temperature', '17.8', { device_class: 'temperature' }),
+  s('sensor.slaapkamer_humidity', '55', { device_class: 'humidity' }),
+  s('sensor.buiten_temperature', '11.2', { device_class: 'temperature' }),
+  s('weather.forecast_home', 'partlycloudy', { temperature: 12 }),
+  s('light.woonkamer', 'on', {}),
+];
+
+/** 15 april 2026, 13:42 in Nederland. */
+const NU = new Date('2026-04-15T11:42:00Z');
+const uurStart = (uurNl: number) => Date.UTC(2026, 3, 15, uurNl - 2); // zomertijd: UTC+2
+
+class NepHa implements HaLezer {
+  vragen: HaStatistiekVraag[] = [];
+  constructor(private readonly kapot = false) {}
+  async states() {
+    if (this.kapot) throw new Error('verbinding geweigerd');
+    return STATES;
+  }
+  async statistieken(v: HaStatistiekVraag): Promise<Record<string, HaStatistiekPunt[]>> {
+    this.vragen.push(v);
+    if (v.periode === '5minute') {
+      return {
+        'sensor.envoy_122300000000_lifetime_energy_production': [
+          { start: uurStart(9), change: 1.0 }, // standaardtarief
+          { start: uurStart(12), change: 2.0 }, // voordeeltarief
+          { start: uurStart(12) + 300_000, change: 1.0 },
+        ],
+        'sensor.electricity_meter_energy_production_tarif_2': [{ start: uurStart(12), change: 1.5 }],
+        'sensor.electricity_meter_energy_consumption_tarif_1': [{ start: uurStart(7), change: 0.4 }],
+      };
+    }
+    if (v.periode === 'hour') {
+      return { 'sensor.woonkamer_temperature': [18.9, 18.7, 19.0].map((mean, i) => ({ start: uurStart(10 + i), mean })) };
+    }
+    if (v.periode === 'month') {
+      return {
+        'sensor.envoy_122300000000_lifetime_energy_production': [
+          { start: Date.UTC(2025, 11, 31, 23), change: 105.4 }, // januari (NL)
+          { start: Date.UTC(2026, 2, 31, 22), change: 300 }, // april (NL, zomertijd)
+        ],
+      };
+    }
+    return {};
+  }
+  async weersverwachting() {
+    return [
+      { datetime: '2026-04-15T10:00:00Z', condition: 'partlycloudy', temperature: 14, templow: 6, precipitation: 0 },
+      { datetime: '2026-04-16T10:00:00Z', temperature: 13, templow: 5 },
+      { datetime: '2026-04-17T10:00:00Z', temperature: 12, templow: 7 },
+      { datetime: '2026-04-18T10:00:00Z', temperature: 9, templow: 4 },
+      { datetime: '2026-04-19T10:00:00Z', temperature: 10, templow: 3 },
+    ];
+  }
+}
+
+describe('entiteiten zoeken', () => {
+  it('vindt Envoy, DSMR, Netatmo en het weer', () => {
+    const e = zoekEntiteiten(STATES);
+    expect(e.zonVermogen).toBe('sensor.envoy_122300000000_current_power_production');
+    expect(e.zonEnergie).toBe('sensor.envoy_122300000000_lifetime_energy_production');
+    expect(e.netAfnameVermogen).toBe('sensor.electricity_meter_power_consumption');
+    expect(e.netTerugVermogen).toBe('sensor.electricity_meter_power_production');
+    expect(e.netAfnameEnergie).toEqual([
+      'sensor.electricity_meter_energy_consumption_tarif_1',
+      'sensor.electricity_meter_energy_consumption_tarif_2',
+    ]);
+    expect(e.netTerugEnergie).toHaveLength(2);
+    expect(e.panelen).toEqual(INVERTERS.map((n) => `sensor.inverter_${n}`));
+    expect(e.panelenEnergie).toHaveLength(3);
+    expect(e.woonkamerTemperatuur).toBe('sensor.woonkamer_temperature');
+    expect(e.woonkamerCo2).toBe('sensor.woonkamer_co2');
+    expect(e.slaapkamerCo2).toBeUndefined();
+    expect(e.buitenTemperatuur).toBe('sensor.buiten_temperature');
+    expect(e.weer).toBe('weather.forecast_home');
+    expect(e.cv).toBeUndefined();
+  });
+
+  it('leest overschrijvingen en weigert onzin', () => {
+    expect(leesOverschrijvingen('{"zonVermogen":"sensor.x"}', 'sensor.a, sensor.b')).toEqual({
+      zonVermogen: 'sensor.x',
+      panelen: ['sensor.a', 'sensor.b'],
+    });
+    expect(() => leesOverschrijvingen('{kapot', undefined)).toThrow(/geen geldige JSON/);
+    expect(() => leesOverschrijvingen('{"panelen":"sensor.a"}', undefined)).toThrow(/panelen/);
+  });
+
+  it('noemt tien panelen Dak 1–8 en Plat 1–2', () => {
+    expect(paneelNamen(10)).toEqual(['Dak 1', 'Dak 2', 'Dak 3', 'Dak 4', 'Dak 5', 'Dak 6', 'Dak 7', 'Dak 8', 'Plat 1', 'Plat 2']);
+    expect(paneelNamen(2)).toEqual(['Paneel 1', 'Paneel 2']);
+  });
+});
+
+describe('berekening', () => {
+  it('rekent kW van de P1-meter om naar W', () => {
+    expect(watt(s('sensor.p', '1.27', { unit_of_measurement: 'kW' }))).toBeCloseTo(1270);
+    expect(watt(s('sensor.p', 'unavailable'))).toBeNull();
+  });
+
+  it('rekent zelfverbruik en besparing per Eneco-tijdvak', () => {
+    const uren = energiePerUur(
+      {
+        zon: [{ start: uurStart(9), change: 1 }, { start: uurStart(12), change: 3 }],
+        terug: [{ start: uurStart(12), change: 1.5 }],
+        af: [{ start: uurStart(7), change: 0.4 }],
+      },
+      { zon: 'zon', afname: ['af'], terug: ['terug'] },
+    );
+    expect(vandaagUitUren(uren)).toEqual({
+      opgewektKwh: 4,
+      verbruiktKwh: 2.9,
+      teruggeleverdKwh: 1.5,
+      vanNetKwh: 0.4,
+      zelfverbruikProcent: 63,
+      zelfvoorzienendProcent: 86,
+      zelfVerbruiktKwh: { voordeel: 1.5, standaard: 1 },
+    });
+  });
+
+  it('kent middernacht en 1 januari in Nederlandse tijd', () => {
+    expect(middernacht(NU).toISOString()).toBe('2026-04-14T22:00:00.000Z');
+    expect(middernacht(new Date('2026-12-06T23:30:00Z')).toISOString()).toBe('2026-12-06T23:00:00.000Z');
+    expect(beginJaar(NU).toISOString()).toBe('2025-12-31T23:00:00.000Z');
+  });
+});
+
+describe('HaBron', () => {
+  it('maakt het overzicht uit live waarden', async () => {
+    const ha = new NepHa();
+    const o: Overzicht = await new HaBron({ lezer: ha }).overzicht(NU);
+    expect(o.bron).toBe('live');
+    expect(o.stroom).toEqual({ zonW: 2840, huisW: 1570, aircoW: null, terugleveringW: 1270, afnameW: 0 });
+    expect(o.vandaag.opgewektKwh).toBe(4);
+    expect(o.vandaag.zelfverbruikProcent).toBe(63);
+    expect(o.vandaag.bespaardEuro).toBeCloseTo(1.5 * 0.23722 + 1 * 0.29138, 2);
+    expect(o.weer).toMatchObject({ buitenC: 11.2, omschrijving: 'Half bewolkt', maxC: 14, minC: 6 });
+    expect(o.weer.verwachting.map((d) => d.datum)).toEqual(['2026-04-16', '2026-04-17', '2026-04-18']);
+    expect(o.kamers[0]).toMatchObject({ naam: 'Woonkamer', temperatuurC: 19.4, co2Ppm: 640, verloop24u: [18.9, 18.7, 19, 19.4] });
+    expect(o.klimaat.map((k) => k.status)).toEqual(['Geen airco', 'Geen airco']);
+    expect(o.panelen.map((p) => p.naam)).toEqual(['Paneel 1', 'Paneel 2', 'Paneel 3']);
+    expect(o.zonnesturing.status).toBe('schaduw');
+    expect(o.zonPerUur.find((u) => u.uur === 12)?.opgewektKwh).toBe(3);
+    expect(o.zonPerUur.find((u) => u.uur === 15)?.opgewektKwh).toBeNull();
+    // Vraagt statistieken vanaf middernacht (NL) in kWh.
+    expect(ha.vragen[0]?.start.toISOString()).toBe('2026-04-14T22:00:00.000Z');
+  });
+
+  it('maakt Energie met opbrengst per maand en per paneel', async () => {
+    const e: Energie = await new HaBron({ lezer: new NepHa() }).energie(NU);
+    expect(e.aircos).toEqual([]);
+    expect(e.perMaand.jaar).toBe(2026);
+    expect(e.perMaand.maanden.map((m) => m.kwh)).toEqual([105, null, null, 300, null, null, null, null, null, null, null, null]);
+    expect(e.panelenVandaag).toEqual([
+      { naam: 'Paneel 1', kwh: 1.4 },
+      { naam: 'Paneel 2', kwh: 1.4 },
+      { naam: 'Paneel 3', kwh: 1.4 },
+    ]);
+    expect(e.zonBestemming).toEqual({ aircoWoonkamerKwh: null, aircoSlaapkamerKwh: null, huisKwh: 2.5, netKwh: 1.5 });
+  });
+
+  it('gebruikt opgegeven panelen in plaats van de gevonden', async () => {
+    const bron = new HaBron({
+      lezer: new NepHa(),
+      overschrijvingen: { panelen: [`sensor.inverter_${INVERTERS[2]}`, `sensor.inverter_${INVERTERS[0]}`] },
+    });
+    const e = await bron.entiteiten();
+    expect(e.panelen).toEqual([`sensor.inverter_${INVERTERS[2]}`, `sensor.inverter_${INVERTERS[0]}`]);
+    expect(e.panelenEnergie).toEqual([
+      `sensor.inverter_${INVERTERS[2]}_energy_production_today`,
+      `sensor.inverter_${INVERTERS[0]}_energy_production_today`,
+    ]);
+  });
+});
+
+describe('client', () => {
+  it('maakt de WebSocket-url uit HA_URL', () => {
+    expect(websocketUrl('http://192.168.1.211')).toBe('ws://192.168.1.211/api/websocket');
+    expect(websocketUrl('https://ha.example.com/')).toBe('wss://ha.example.com/api/websocket');
+  });
+
+  it('vraagt alleen een weersverwachting op voor weer-entiteiten', async () => {
+    const client = new HaWebSocketClient('http://127.0.0.1:9', 'test');
+    await expect(client.weersverwachting('light.woonkamer')).rejects.toThrow(/Geen weer-entiteit/);
+  });
+});
+
+describe('koppeling in de app', () => {
+  let app: FastifyInstance | undefined;
+  afterEach(async () => {
+    await app?.close();
+    app = undefined;
+  });
+
+  it('weigert HA_URL zonder HA_TOKEN', () => {
+    expect(() => loadConfig({ CF_ACCESS_ENABLED: 'false', HA_URL: 'http://192.168.1.211' })).toThrow(/HA_TOKEN/);
+  });
+
+  it('meldt zonder Home Assistant dat de schermen voorbeelddata tonen', async () => {
+    app = await buildApp({ config: loadConfig({ CF_ACCESS_ENABLED: 'false' }), logger: false });
+    const res = await app.inject({ method: 'GET', url: '/api/koppeling' });
+    expect(res.json<KoppelingStatus>()).toEqual({
+      bron: 'voorbeeld',
+      haUrl: null,
+      verbonden: false,
+      fout: null,
+      entiteiten: null,
+    });
+  });
+
+  it('geeft 503 met uitleg als Home Assistant niet bereikbaar is', async () => {
+    app = await buildApp({
+      config: loadConfig({ CF_ACCESS_ENABLED: 'false' }),
+      logger: false,
+      bron: new HaBron({ lezer: new NepHa(true) }),
+    });
+    const res = await app.inject({ method: 'GET', url: '/api/overzicht' });
+    expect(res.statusCode).toBe(503);
+    expect(res.json<{ message: string }>().message).toBe('Home Assistant is niet bereikbaar: verbinding geweigerd');
+  });
+});

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { leesOverschrijvingen, type Entiteiten } from './ha/entiteiten.js';
 
 export interface AccessConfig {
   enabled: boolean;
@@ -17,6 +18,15 @@ export interface AppConfig {
   beheerders: string[];
   /** Map met de gebouwde web-app (apps/web/dist); null = geen statische bestanden. */
   webDistDir: string | null;
+  /** Home Assistant (alleen lezen); null = voorbeelddata. */
+  ha: HaConfig | null;
+}
+
+export interface HaConfig {
+  url: string;
+  token: string;
+  /** Uit HA_ENTITEITEN en HA_PANELEN. */
+  overschrijvingen: Partial<Entiteiten>;
 }
 
 function readVersion(): string {
@@ -53,6 +63,25 @@ function normalizeTeamDomain(value: string): string {
   return /^https?:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
+function loadHa(env: NodeJS.ProcessEnv): HaConfig | null {
+  const url = env.HA_URL?.trim() ?? '';
+  const token = env.HA_TOKEN?.trim() ?? '';
+  if (url === '' && token === '') return null;
+  if (url === '' || token === '') {
+    throw new Error('Vul zowel HA_URL als HA_TOKEN in, of laat ze allebei leeg (dan toont de app voorbeelddata).');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error(`Ongeldige HA_URL: "${url}"`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`HA_URL moet met http:// of https:// beginnen: "${url}"`);
+  }
+  return { url: url.replace(/\/+$/, ''), token, overschrijvingen: leesOverschrijvingen(env.HA_ENTITEITEN, env.HA_PANELEN) };
+}
+
 /** Leest de configuratie uit omgevingsvariabelen (zie .env.example). */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const access: AccessConfig = {
@@ -87,5 +116,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     access,
     beheerders,
     webDistDir: env.WEB_DIST_DIR?.trim() || null,
+    ha: loadHa(env),
   };
 }

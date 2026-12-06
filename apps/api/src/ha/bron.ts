@@ -1,0 +1,347 @@
+import {
+  REGELAAR_STANDAARD,
+  bespaardEuro,
+  type Energie,
+  type Kamer,
+  type KamerId,
+  type Klimaat,
+  type KlimaatKaart,
+  type Overzicht,
+  type StroomNu,
+  type Weer,
+} from '@thuis/shared';
+import type { GegevensBron } from '../bron.js';
+import { energiePerUur, getal, reeks, urenVoorGrafiek, vandaagUitUren, watt, type UurEnergie } from './berekening.js';
+import type { HaLezer, HaState, HaStatistiekPunt, HaVerwachtingDag } from './client.js';
+import { paneelNamen, zoekEntiteiten, type Entiteiten } from './entiteiten.js';
+import { beginJaar, middernacht, nlDelen, puntStart } from './tijd.js';
+import { weerToestand } from './weer.js';
+
+/** Hoe lang opgehaalde gegevens hergebruikt worden (ms). */
+const CACHE = { states: 2_000, vandaag: 60_000, kamers: 5 * 60_000, maanden: 60 * 60_000, verwachting: 30 * 60_000 };
+
+const datumNl = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+class Cache<T> {
+  private waarde: T | undefined;
+  private tot = 0;
+  private bezig: Promise<T> | null = null;
+  constructor(private readonly ms: number) {}
+  async haal(nu: number, laad: () => Promise<T>): Promise<T> {
+    if (this.waarde !== undefined && nu < this.tot) return this.waarde;
+    if (!this.bezig) {
+      this.bezig = laad().then(
+        (w) => {
+          this.waarde = w;
+          this.tot = nu + this.ms;
+          this.bezig = null;
+          return w;
+        },
+        (err: unknown) => {
+          this.bezig = null;
+          throw err;
+        },
+      );
+    }
+    return this.bezig;
+  }
+}
+
+export interface HaBronOpties {
+  lezer: HaLezer;
+  overschrijvingen?: Partial<Entiteiten>;
+  log?: { warn: (obj: object, msg: string) => void };
+}
+
+/** Live gegevens uit Home Assistant, alleen lezen. */
+export class HaBron implements GegevensBron {
+  private readonly states = new Cache<HaState[]>(CACHE.states);
+  private readonly vandaag = new Cache<{ dag: string; stats: Record<string, HaStatistiekPunt[]> }>(CACHE.vandaag);
+  private readonly kamers = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.kamers);
+  private readonly maanden = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.maanden);
+  private readonly verwachting = new Cache<HaVerwachtingDag[]>(CACHE.verwachting);
+
+  constructor(private readonly opties: HaBronOpties) {}
+
+  /** De gebruikte entiteiten (voor /api/koppeling). */
+  async entiteiten(): Promise<Entiteiten> {
+    return this.kaart(await this.haalStates(Date.now()));
+  }
+
+  async overzicht(nu: Date): Promise<Overzicht> {
+    const t = nu.getTime();
+    const states = await this.haalStates(t);
+    const e = this.kaart(states);
+    const s = this.zoeker(states);
+    const [uren, weer, kamers] = await Promise.all([this.urenVandaag(nu, e), this.weer(nu, e, s), this.kamerLijst(nu, e, s)]);
+    const vandaag = vandaagUitUren(uren);
+    const huidigUur = nlDelen(nu).uur;
+
+    return {
+      bron: 'live',
+      tijd: nu.toISOString(),
+      weer,
+      kamers,
+      stroom: this.stroom(e, s),
+      vandaag: {
+        opgewektKwh: vandaag.opgewektKwh,
+        zelfverbruikProcent: vandaag.zelfverbruikProcent,
+        bespaardEuro: Math.round(bespaardEuro(vandaag.zelfVerbruiktKwh) * 100) / 100,
+        verwachtKwh: null,
+      },
+      klimaat: this.klimaatKaarten(kamers, e, s),
+      zonPerUur: urenVoorGrafiek(uren, huidigUur).map((u) => ({
+        uur: u.uur,
+        opgewektKwh: u.opgewektKwh,
+        verwachtKwh: u.verwachtKwh,
+      })),
+      panelen: e.panelen.map((id, i, lijst) => ({ naam: paneelNamen(lijst.length)[i]!, vermogenW: watt(s(id)) })),
+      logboek: [],
+      zonnesturing: { status: 'schaduw', tekst: 'Zonnesturing in schaduwmodus' },
+    };
+  }
+
+  async energie(nu: Date): Promise<Energie> {
+    const t = nu.getTime();
+    const states = await this.haalStates(t);
+    const e = this.kaart(states);
+    const s = this.zoeker(states);
+    const [uren, maanden, panelenVandaag] = await Promise.all([
+      this.urenVandaag(nu, e),
+      this.maandOpbrengst(nu, e),
+      this.panelenVandaag(e, s),
+    ]);
+    const vandaag = vandaagUitUren(uren);
+    const zelfTotaal = vandaag.zelfVerbruiktKwh.voordeel + vandaag.zelfVerbruiktKwh.standaard;
+
+    return {
+      bron: 'live',
+      tijd: nu.toISOString(),
+      stroom: this.stroom(e, s),
+      aircos: [],
+      gasM3PerUur: null,
+      zonnesturing: null,
+      vandaag,
+      verwachtTotaalKwh: null,
+      perUur: urenVoorGrafiek(uren, nlDelen(nu).uur),
+      zonBestemming: {
+        aircoWoonkamerKwh: null,
+        aircoSlaapkamerKwh: null,
+        huisKwh: Math.round(zelfTotaal * 10) / 10,
+        netKwh: vandaag.teruggeleverdKwh,
+      },
+      perMaand: maanden,
+      panelenVandaag,
+    };
+  }
+
+  async klimaat(nu: Date): Promise<Klimaat> {
+    const states = await this.haalStates(nu.getTime());
+    const e = this.kaart(states);
+    const s = this.zoeker(states);
+    const kamer = (id: KamerId, naam: string) => ({
+      kamer: id,
+      naam,
+      nuC: getal(s(e[`${id}Temperatuur`])),
+      vochtigheidProcent: getal(s(e[`${id}Vocht`])),
+    });
+    return {
+      bron: 'live',
+      tijd: nu.toISOString(),
+      aircos: [],
+      kamers: [kamer('woonkamer', 'Woonkamer'), kamer('slaapkamer', 'Slaapkamer')],
+      regels: REGELAAR_STANDAARD,
+      schaduwmodus: true,
+    };
+  }
+
+  // ------------------------------------------------------------------ intern
+
+  private haalStates(t: number): Promise<HaState[]> {
+    return this.states.haal(t, () => this.opties.lezer.states());
+  }
+
+  private kaart(states: HaState[]): Entiteiten {
+    const gevonden = zoekEntiteiten(states);
+    const o = this.opties.overschrijvingen ?? {};
+    const samen = { ...gevonden, ...o };
+    // Andere panelen opgegeven: zoek hun energie-sensoren opnieuw.
+    if (o.panelen && !o.panelenEnergie) {
+      const ids = new Set(states.map((s) => s.entity_id));
+      samen.panelenEnergie = o.panelen
+        .map((p) => [`${p}_energy_production_today`, `${p}_energy_today`].find((k) => ids.has(k)))
+        .filter((k): k is string => Boolean(k));
+    }
+    return samen;
+  }
+
+  private zoeker(states: HaState[]): (id: string | undefined) => HaState | undefined {
+    const index = new Map(states.map((s) => [s.entity_id, s]));
+    return (id) => (id ? index.get(id) : undefined);
+  }
+
+  private stroom(e: Entiteiten, s: (id?: string) => HaState | undefined): StroomNu {
+    const zonW = Math.max(0, watt(s(e.zonVermogen)) ?? 0);
+    const afnameW = Math.max(0, watt(s(e.netAfnameVermogen)) ?? 0);
+    const terugleveringW = Math.max(0, watt(s(e.netTerugVermogen)) ?? 0);
+    return {
+      zonW: Math.round(zonW),
+      huisW: Math.round(Math.max(0, zonW + afnameW - terugleveringW)),
+      aircoW: null,
+      terugleveringW: Math.round(terugleveringW),
+      afnameW: Math.round(afnameW),
+    };
+  }
+
+  private async urenVandaag(nu: Date, e: Entiteiten): Promise<Map<number, UurEnergie>> {
+    const dag = datumNl.format(nu);
+    const ids = [e.zonEnergie, ...e.netAfnameEnergie, ...e.netTerugEnergie].filter((x): x is string => Boolean(x));
+    let cache = await this.vandaag.haal(nu.getTime(), async () => ({
+      dag,
+      stats: await this.opties.lezer.statistieken({
+        start: middernacht(nu),
+        ids,
+        periode: '5minute',
+        soorten: ['change'],
+      }),
+    }));
+    // Na middernacht niet de cijfers van gisteren tonen.
+    if (cache.dag !== dag) {
+      cache = {
+        dag,
+        stats: await this.opties.lezer.statistieken({ start: middernacht(nu), ids, periode: '5minute', soorten: ['change'] }),
+      };
+    }
+    return energiePerUur(cache.stats, { zon: e.zonEnergie, afname: e.netAfnameEnergie, terug: e.netTerugEnergie });
+  }
+
+  private async weer(nu: Date, e: Entiteiten, s: (id?: string) => HaState | undefined): Promise<Weer> {
+    const w = s(e.weer);
+    const toestand = weerToestand(w?.state);
+    let dagen: HaVerwachtingDag[] = [];
+    if (e.weer) {
+      try {
+        dagen = await this.verwachting.haal(nu.getTime(), () => this.opties.lezer.weersverwachting(e.weer!));
+      } catch (err) {
+        this.opties.log?.warn({ err: (err as Error).message }, 'Weersverwachting ophalen mislukt');
+      }
+    }
+    const vandaag = datumNl.format(nu);
+    const metDatum = dagen.map((d) => ({ ...d, datum: datumNl.format(new Date(d.datetime)) }));
+    const vandaagDag = metDatum.find((d) => d.datum === vandaag);
+    const buiten = getal(s(e.buitenTemperatuur)) ?? (typeof w?.attributes.temperature === 'number' ? w.attributes.temperature : null);
+    return {
+      buitenC: buiten === null ? null : Math.round(buiten * 10) / 10,
+      omschrijving: toestand.tekst,
+      icoon: toestand.icoon,
+      maxC: vandaagDag?.temperature ?? null,
+      minC: vandaagDag?.templow ?? null,
+      neerslagMm: vandaagDag?.precipitation ?? null,
+      verwachting: metDatum
+        .filter((d) => d.datum > vandaag)
+        .slice(0, 3)
+        .map((d) => ({ datum: d.datum, maxC: d.temperature ?? null, minC: d.templow ?? null })),
+    };
+  }
+
+  private async kamerLijst(nu: Date, e: Entiteiten, s: (id?: string) => HaState | undefined): Promise<Kamer[]> {
+    const temps = [e.woonkamerTemperatuur, e.slaapkamerTemperatuur].filter((x): x is string => Boolean(x));
+    let verloop: Record<string, HaStatistiekPunt[]> = {};
+    try {
+      verloop = await this.kamers.haal(nu.getTime(), () =>
+        this.opties.lezer.statistieken({
+          start: new Date(nu.getTime() - 23 * 3_600_000),
+          ids: temps,
+          periode: 'hour',
+          soorten: ['mean'],
+        }),
+      );
+    } catch (err) {
+      this.opties.log?.warn({ err: (err as Error).message }, 'Temperatuurverloop ophalen mislukt');
+    }
+    const maak = (id: KamerId, naam: string): Kamer => {
+      const temp = e[`${id}Temperatuur`];
+      const nuC = getal(s(temp));
+      return {
+        id,
+        naam,
+        temperatuurC: nuC === null ? null : Math.round(nuC * 10) / 10,
+        vochtigheidProcent: getal(s(e[`${id}Vocht`])),
+        co2Ppm: getal(s(e[`${id}Co2`])),
+        modus: 'uit',
+        stand: 'geen airco',
+        verloop24u: temp ? reeks(verloop[temp], nuC) : [],
+      };
+    };
+    return [maak('woonkamer', 'Woonkamer'), maak('slaapkamer', 'Slaapkamer')].filter(
+      (k) => k.temperatuurC !== null || k.verloop24u.length > 0,
+    );
+  }
+
+  private klimaatKaarten(kamers: Kamer[], e: Entiteiten, s: (id?: string) => HaState | undefined): KlimaatKaart[] {
+    const kaarten: KlimaatKaart[] = kamers.map((k) => ({
+      id: k.id,
+      titel: k.naam,
+      status: 'Geen airco',
+      modus: 'uit',
+      temperatuurC: k.temperatuurC,
+      doelC: null,
+      uitleg: 'Nog geen airco. De zonnesturing rekent in schaduwmodus mee en logt wat hij zou doen.',
+      kort: 'Geen airco · schaduwmodus',
+      aanwezig: false,
+    }));
+    const cv = s(e.cv);
+    if (cv) {
+      const actie = String(cv.attributes.hvac_action ?? '');
+      const verwarmt = actie === 'heating';
+      const huidig = typeof cv.attributes.current_temperature === 'number' ? cv.attributes.current_temperature : null;
+      const doel = typeof cv.attributes.temperature === 'number' ? cv.attributes.temperature : null;
+      kaarten.push({
+        id: 'cv',
+        titel: 'Cv · Atag ONE',
+        status: verwarmt ? 'Ketel aan' : 'Ketel uit',
+        modus: verwarmt ? 'verwarmen' : 'uit',
+        temperatuurC: huidig,
+        doelC: doel,
+        uitleg: 'Stand uit Home Assistant · de app verandert niets aan de thermostaat',
+        kort: doel === null ? (verwarmt ? 'Ketel aan' : 'Ketel uit') : `Doel ${doel}°`,
+        aanwezig: true,
+      });
+    }
+    return kaarten;
+  }
+
+  private async maandOpbrengst(nu: Date, e: Entiteiten): Promise<Energie['perMaand']> {
+    const jaar = nlDelen(nu).jaar;
+    const leeg = { jaar, maanden: Array.from({ length: 12 }, (_, i) => ({ maand: i + 1, kwh: null })) };
+    if (!e.zonEnergie) return leeg;
+    let stats: Record<string, HaStatistiekPunt[]>;
+    try {
+      stats = await this.maanden.haal(nu.getTime(), () =>
+        this.opties.lezer.statistieken({ start: beginJaar(nu), ids: [e.zonEnergie!], periode: 'month', soorten: ['change'] }),
+      );
+    } catch (err) {
+      this.opties.log?.warn({ err: (err as Error).message }, 'Opbrengst per maand ophalen mislukt');
+      return leeg;
+    }
+    const perMaand = new Map<number, number>();
+    for (const p of stats[e.zonEnergie] ?? []) {
+      if (p.change == null) continue;
+      // Het begin van de maand in UTC kan op de laatste dag van de vorige maand vallen: tel 12 uur op.
+      const d = nlDelen(new Date(puntStart(p.start).getTime() + 12 * 3_600_000));
+      if (d.jaar === jaar) perMaand.set(d.maand, Math.round(p.change));
+    }
+    return { jaar, maanden: leeg.maanden.map((m) => ({ maand: m.maand, kwh: perMaand.get(m.maand) ?? null })) };
+  }
+
+  private async panelenVandaag(e: Entiteiten, s: (id?: string) => HaState | undefined): Promise<Energie['panelenVandaag']> {
+    const namen = paneelNamen(e.panelen.length);
+    return e.panelen.map((paneel, i) => {
+      const energie = e.panelenEnergie.find((id) => id.startsWith(paneel));
+      const state = s(energie);
+      let kwh = getal(state);
+      if (kwh !== null && state?.attributes.unit_of_measurement === 'Wh') kwh /= 1000;
+      return { naam: namen[i]!, kwh: kwh === null ? null : Math.round(kwh * 100) / 100 };
+    });
+  }
+}
