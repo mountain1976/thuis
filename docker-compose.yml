@@ -2,11 +2,17 @@
 # Configuratie komt uit .env (kopieer .env.example; .env nooit committen).
 services:
   thuis-app:
-    build: .
-    image: thuis-app:latest
+    build:
+      context: .
+      args:
+        # Versie die /api/health toont; de deploy zet hier de commit in.
+        APP_VERSION: ${APP_VERSION:-}
+    # De deploy (infra/deploy.sh) zet THUIS_IMAGE op thuis-app:<commit>.
+    image: ${THUIS_IMAGE:-thuis-app:latest}
     container_name: thuis-app
     restart: unless-stopped
-    env_file: .env
+    # Lokaal .env naast dit bestand; op CT 101 /opt/thuis/.env (via de deploy).
+    env_file: ${THUIS_ENV_FILE:-.env}
     environment:
       # Binnen de container altijd poort 3000; de buitenkant regel je met HOST_PORT.
       PORT: "3000"
