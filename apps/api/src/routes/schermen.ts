@@ -1,9 +1,9 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { RECHTEN, type ApiError, type Energie, type Overzicht } from '@thuis/shared';
+import { RECHTEN, type ApiError, type Energie, type Klimaat, type Overzicht } from '@thuis/shared';
 import type { GegevensBron } from '../bron.js';
 
 /**
- * Overzicht en Energie bevatten historie, logboek en de status van de zonnesturing:
+ * Overzicht, Energie en Klimaat bevatten historie, logboek en de status van de zonnesturing:
  * alleen voor wie dat mag zien. Gasten krijgen straks een eigen, beperkte weergave.
  */
 function magHistorieZien(request: FastifyRequest, reply: FastifyReply): boolean {
@@ -25,5 +25,11 @@ export const schermRoutes: FastifyPluginAsync<{ bron: GegevensBron }> = async (a
     if (!magHistorieZien(request, reply)) return;
     reply.header('Cache-Control', 'no-store');
     return opts.bron.energie(new Date());
+  });
+
+  app.get('/klimaat', async (request, reply): Promise<Klimaat | undefined> => {
+    if (!magHistorieZien(request, reply)) return;
+    reply.header('Cache-Control', 'no-store');
+    return opts.bron.klimaat(new Date());
   });
 };

@@ -1,4 +1,11 @@
-import { API_PREFIX, type HealthResponse, type MeResponse, type Overzicht, type Energie } from '@thuis/shared';
+import {
+  API_PREFIX,
+  type Energie,
+  type HealthResponse,
+  type Klimaat,
+  type MeResponse,
+  type Overzicht,
+} from '@thuis/shared';
 
 async function haal<T>(pad: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${API_PREFIX}${pad}`, { signal, headers: { Accept: 'application/json' } });
@@ -14,3 +21,5 @@ export const fetchMe = (signal?: AbortSignal) => haal<MeResponse>('/me', signal)
 export const fetchOverzicht = (signal?: AbortSignal) => haal<Overzicht>('/overzicht', signal);
 
 export const fetchEnergie = (signal?: AbortSignal) => haal<Energie>('/energie', signal);
+
+export const fetchKlimaat = (signal?: AbortSignal) => haal<Klimaat>('/klimaat', signal);

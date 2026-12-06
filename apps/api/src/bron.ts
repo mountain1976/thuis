@@ -1,4 +1,11 @@
-import { voorbeeldEnergie, voorbeeldOverzicht, type Energie, type Overzicht } from '@thuis/shared';
+import {
+  voorbeeldEnergie,
+  voorbeeldKlimaat,
+  voorbeeldOverzicht,
+  type Energie,
+  type Klimaat,
+  type Overzicht,
+} from '@thuis/shared';
 
 /**
  * Levert de gegevens voor de schermen. Nu de voorbeelddata uit het ontwerp;
@@ -7,9 +14,11 @@ import { voorbeeldEnergie, voorbeeldOverzicht, type Energie, type Overzicht } fr
 export interface GegevensBron {
   overzicht(nu: Date): Promise<Overzicht>;
   energie(nu: Date): Promise<Energie>;
+  klimaat(nu: Date): Promise<Klimaat>;
 }
 
 export const voorbeeldBron: GegevensBron = {
   overzicht: async (nu) => voorbeeldOverzicht(nu),
   energie: async (nu) => voorbeeldEnergie(nu),
+  klimaat: async (nu) => voorbeeldKlimaat(nu),
 };

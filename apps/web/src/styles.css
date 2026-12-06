@@ -1316,3 +1316,163 @@ dd {
     align-items: center;
   }
 }
+
+/* ---------- Klimaat (App-Woonkamer.dc.html) ---------- */
+
+.alleen-telefoon-flex {
+  display: none;
+}
+
+.paginakop-terug {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+}
+
+.terugknop {
+  width: var(--raak);
+  height: var(--raak);
+  flex: none;
+  border-radius: var(--radius-klein);
+  background: var(--kaart);
+  border: 1px solid var(--rand);
+  align-items: center;
+  justify-content: center;
+}
+
+.klimaat-raster {
+  align-items: start;
+}
+
+.airco-naam {
+  font-size: 22px;
+}
+
+.h3-klein {
+  font: 600 16px var(--font-kop);
+}
+
+.airco-stand {
+  padding: 20px;
+  align-items: center;
+}
+
+.doel-rij {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.seg-rond {
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  font-size: 22px;
+}
+
+.midden-tekst {
+  text-align: center;
+}
+
+.doel-groot {
+  font: 600 56px var(--font-kop);
+  line-height: 1;
+}
+
+.modi {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.modi .seg {
+  padding: 0;
+}
+
+/* Actieve stand: kleur naar betekenis (warm = oranje, koel = blauw). */
+.modi .seg-warm[aria-pressed='true'] {
+  background: var(--warm-licht);
+  border-color: var(--warm);
+  color: var(--tekst);
+  font-weight: 600;
+}
+
+.modi .seg-koel[aria-pressed='true'] {
+  background: var(--koel-licht);
+  border-color: var(--koel);
+  color: var(--tekst);
+  font-weight: 600;
+}
+
+.modi .seg-auto[aria-pressed='true'],
+.modi .seg-uit[aria-pressed='true'] {
+  background: var(--achtergrond);
+  border-color: var(--tekst);
+  color: var(--tekst);
+  font-weight: 600;
+}
+
+.schakelaar {
+  width: 44px;
+  height: 26px;
+  accent-color: var(--groen);
+}
+
+.regel-tegels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  font-size: 13px;
+}
+
+.regel-tegel {
+  padding: 10px;
+  border-radius: var(--radius-knop);
+  background: var(--achtergrond);
+}
+
+.regel-warm {
+  background: var(--warm-licht);
+  color: var(--warm-tekst);
+}
+
+.regel-koel {
+  background: var(--koel-licht);
+  color: var(--koel-tekst);
+}
+
+.regel-waarde {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--tekst);
+}
+
+.kaart-telefoon p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.koppeling-noot {
+  padding: 12px 14px;
+  border-radius: var(--radius-klein);
+  background: var(--zon-licht);
+  font-size: 12px;
+  color: var(--zon-tekst);
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  .alleen-telefoon-flex {
+    display: flex;
+  }
+
+  .raster-2,
+  .raster-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .span-2 {
+    grid-column: auto;
+  }
+}

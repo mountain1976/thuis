@@ -1,9 +1,10 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { ROL_LABEL, schermenVoor, type Energie as EnergieData, type MeResponse, type Overzicht as OverzichtData, type Scherm } from '@thuis/shared';
-import { fetchEnergie, fetchMe, fetchOverzicht } from './api';
+import { ROL_LABEL, schermenVoor, type Energie as EnergieData, type Klimaat as KlimaatData, type MeResponse, type Overzicht as OverzichtData, type Scherm } from '@thuis/shared';
+import { fetchEnergie, fetchKlimaat, fetchMe, fetchOverzicht } from './api';
 import { TabIcoon, ZonLogo } from './onderdelen/Iconen';
 import { ZijbalkOmgeving } from './onderdelen/Omgeving';
 import { Energie } from './schermen/Energie';
+import { Klimaat } from './schermen/Klimaat';
 import { Overzicht } from './schermen/Overzicht';
 import { Systeemstatus } from './Systeemstatus';
 import { useNu, usePeriodiek, type Laadstatus } from './usePeriodiek';
@@ -19,6 +20,8 @@ import { useNu, usePeriodiek, type Laadstatus } from './usePeriodiek';
 export const OVERZICHT_VERVERS_MS = 5_000;
 /** Hoe vaak Energie ververst (alleen als het scherm open is). */
 export const ENERGIE_VERVERS_MS = 5_000;
+/** Hoe vaak Klimaat ververst (alleen als het scherm open is). */
+export const KLIMAAT_VERVERS_MS = 15_000;
 
 type Sessie = { kind: 'laden' } | { kind: 'ok'; me: MeResponse } | { kind: 'fout'; message: string };
 
@@ -88,16 +91,19 @@ function SchermInhoud({
   nu,
   overzicht,
   energie,
+  klimaat,
   ga,
 }: {
   scherm: Scherm;
   nu: Date;
   overzicht: Laadstatus<OverzichtData>;
   energie: Laadstatus<EnergieData>;
+  klimaat: Laadstatus<KlimaatData>;
   ga: (pad: string) => void;
 }) {
   if (scherm.id === 'overzicht') return <Overzicht nu={nu} status={overzicht} ga={ga} />;
   if (scherm.id === 'energie') return <Energie nu={nu} status={energie} />;
+  if (scherm.id === 'klimaat') return <Klimaat status={klimaat} ga={ga} />;
   return (
     <>
       <header className="paginakop">
@@ -134,6 +140,7 @@ export function App() {
   // Weer en kamers staan in de zijbalk van elk scherm, dus het overzicht ververst altijd.
   const overzicht = usePeriodiek(fetchOverzicht, OVERZICHT_VERVERS_MS, beheerder);
   const energie = usePeriodiek(fetchEnergie, ENERGIE_VERVERS_MS, beheerder && pad === '/energie');
+  const klimaat = usePeriodiek(fetchKlimaat, KLIMAAT_VERVERS_MS, beheerder && pad === '/klimaat');
 
   if (sessie.kind === 'laden') {
     return (
@@ -187,7 +194,7 @@ export function App() {
       </nav>
 
       <main className="inhoud">
-        <SchermInhoud scherm={actief} nu={nu} overzicht={overzicht} energie={energie} ga={ga} />
+        <SchermInhoud scherm={actief} nu={nu} overzicht={overzicht} energie={energie} klimaat={klimaat} ga={ga} />
       </main>
 
       <nav aria-label="Tabs" className="tabbalk">

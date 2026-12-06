@@ -7,6 +7,7 @@ import {
   voorbeeldEnergie,
   voorbeeldOverzicht,
   type Energie,
+  type Klimaat,
   type Overzicht,
 } from '@thuis/shared';
 import { buildApp } from '../app.js';
@@ -60,8 +61,19 @@ describe('GET /api/energie', () => {
   });
 });
 
+describe('GET /api/klimaat', () => {
+  it('geeft de airco’s en de regels van de zonnesturing', async () => {
+    app = await lokaleApp();
+    const res = await app.inject({ method: 'GET', url: '/api/klimaat' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<Klimaat>();
+    expect(body.aircos.map((a) => a.naam)).toEqual(['Airco woonkamer', 'Airco slaapkamer']);
+    expect(body.regels.ruimtes.woonkamer).toEqual({ prioriteit: 1, verwarmenTotC: 20, koelenTotC: 23, startOverschotW: 800 });
+  });
+});
+
 describe('rechten', () => {
-  it.each(['/overzicht', '/energie'])('weigert een gast op %s (geen historie of logboek)', async (url) => {
+  it.each(['/overzicht', '/energie', '/klimaat'])('weigert een gast op %s (geen historie of logboek)', async (url) => {
     app = Fastify();
     app.decorateRequest('rol', null);
     app.addHook('onRequest', async (request) => {
