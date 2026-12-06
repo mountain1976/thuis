@@ -40,6 +40,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Shellcheck (deploy-script)
+        run: shellcheck infra/deploy.sh
+
   docker:
     name: Docker-image bouwen en testen
     runs-on: ubuntu-latest
@@ -61,12 +64,13 @@ jobs:
 
       - name: Container starten en /api/health controleren
         run: |
-          docker run -d --name thuis-app-ci -p 3000:3000 -e CF_ACCESS_ENABLED=false thuis-app:ci
+          docker run -d --name thuis-app-ci -p 3000:3000 -e CF_ACCESS_ENABLED=false -e APP_VERSION=ci-test thuis-app:ci
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:3000/api/health; then echo; break; fi
             sleep 1
           done
           curl -fsS http://localhost:3000/api/health | grep -q '"status":"ok"'
+          curl -fsS http://localhost:3000/api/health | grep -q '"version":"ci-test"'
           curl -fsS http://localhost:3000/ | grep -q '<title>Thuis</title>'
           curl -fsS http://localhost:3000/manifest.webmanifest | grep -q '"name":"Thuis"'
 
