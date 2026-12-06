@@ -13,6 +13,8 @@ export interface AppConfig {
   logLevel: string;
   version: string;
   access: AccessConfig;
+  /** Map met de gebouwde web-app (apps/web/dist); null = geen statische bestanden. */
+  webDistDir: string | null;
 }
 
 function readVersion(): string {
@@ -70,5 +72,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     logLevel: env.LOG_LEVEL || 'info',
     version: env.APP_VERSION || readVersion(),
     access,
+    webDistDir: env.WEB_DIST_DIR?.trim() || null,
   };
 }

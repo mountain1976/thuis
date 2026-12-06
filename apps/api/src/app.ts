@@ -4,6 +4,7 @@ import type { AppConfig } from './config.js';
 import { createAccessVerifier, registerAccessGuard, type AccessVerifier } from './auth/cfAccess.js';
 import { healthRoutes } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
+import { registerWeb } from './web.js';
 
 export interface BuildAppOptions {
   config: AppConfig;
@@ -43,6 +44,10 @@ export async function buildApp({ config, logger = true, accessVerifier }: BuildA
     },
     { prefix: API_PREFIX },
   );
+
+  if (config.webDistDir) {
+    await registerWeb(app, config.webDistDir);
+  }
 
   return app;
 }
