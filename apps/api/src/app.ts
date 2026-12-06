@@ -6,7 +6,10 @@ import { createAccessVerifier, registerAccessGuard, type AccessVerifier } from '
 import { registerRolGuard } from './auth/rollen.js';
 import { healthRoutes } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
+import { koppelingRoutes } from './routes/koppeling.js';
 import { schermRoutes } from './routes/schermen.js';
+import { HaBron } from './ha/bron.js';
+import { HaWebSocketClient } from './ha/client.js';
 import { registerWeb } from './web.js';
 
 export interface BuildAppOptions {
@@ -39,6 +42,17 @@ export async function buildApp({
     app.log.warn('Cloudflare Access-controle staat UIT (CF_ACCESS_ENABLED=false).');
   }
 
+  // Home Assistant (alleen lezen) als HA_URL en HA_TOKEN zijn ingevuld; anders voorbeelddata.
+  let ha: HaBron | null = null;
+  if (!bron && config.ha) {
+    const client = new HaWebSocketClient(config.ha.url, config.ha.token, app.log);
+    ha = new HaBron({ lezer: client, overschrijvingen: config.ha.overschrijvingen, log: app.log });
+    app.addHook('onClose', async () => client.close());
+    app.log.info({ haUrl: config.ha.url }, 'Gegevens live uit Home Assistant (alleen lezen)');
+  } else if (!bron) {
+    app.log.info('Geen HA_URL/HA_TOKEN: de schermen tonen voorbeelddata');
+  }
+
   app.decorateRequest('accessUser', null);
   app.decorateRequest('rol', null);
 
@@ -53,7 +67,8 @@ export async function buildApp({
         // Daarna de rol uit de eigen gebruikerslijst (beheerder of gast).
         registerRolGuard(protectedApi, { accessCheck, beheerders: config.beheerders });
         await protectedApi.register(meRoutes, { accessCheck });
-        await protectedApi.register(schermRoutes, { bron: bron ?? voorbeeldBron });
+        await protectedApi.register(schermRoutes, { bron: bron ?? ha ?? voorbeeldBron });
+        await protectedApi.register(koppelingRoutes, { ha, haUrl: config.ha?.url ?? null });
       });
     },
     { prefix: API_PREFIX },

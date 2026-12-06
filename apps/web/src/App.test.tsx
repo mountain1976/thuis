@@ -81,6 +81,20 @@ describe('App', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/overzicht');
   });
 
+  it('toont de melding van de server als Home Assistant niet bereikbaar is', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/me') return Response.json({ email: 'b@example.com', rol: 'beheerder', accessCheck: true });
+        if (url === '/api/overzicht')
+          return Response.json({ error: 'Service Unavailable', message: 'Home Assistant is niet bereikbaar: time-out' }, { status: 503 });
+        return Response.json(health);
+      }),
+    );
+    render(<App />);
+    expect(await screen.findByText(/Overzicht ophalen mislukt: Home Assistant is niet bereikbaar: time-out/)).toBeTruthy();
+  });
+
   it('meldt het als je geen toegang hebt', async () => {
     stubApi(403);
     render(<App />);
