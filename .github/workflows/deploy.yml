@@ -1,0 +1,57 @@
+name: Deploy
+
+# Deployt main naar CT 101 zodra de CI op main groen is.
+# Draait op de self-hosted runner "thuis-app" (CT 101, gebruiker runner, docker-groep).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Nooit twee deploys tegelijk; een lopende deploy wordt niet afgebroken.
+concurrency:
+  group: deploy-ct101
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy naar CT 101
+    # Alleen een geslaagde CI-run van een push naar main in deze repo (geen forks of PR's),
+    # of een handmatige start vanaf main.
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push'
+        && github.event.workflow_run.head_branch == 'main'
+        && github.event.workflow_run.head_repository.full_name == github.repository)
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 20
+    environment: productie
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Versie bepalen
+        id: versie
+        run: echo "versie=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Bouwen, starten en health check (met terugzetten bij een fout)
+        run: bash infra/deploy.sh "${{ steps.versie.outputs.versie }}"
+
+      - name: Samenvatting
+        if: always()
+        run: |
+          {
+            echo "### Deploy ${{ steps.versie.outputs.versie }}: ${{ job.status }}"
+            echo
+            echo '```'
+            docker ps --filter name=^thuis-app$ --format '{{.Image}}  {{.Status}}  {{.Ports}}' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -90,6 +90,7 @@ docker compose up --build   # container thuis-app, leest .env
 6. **Tarieven en kosten.** Gebruik altijd `packages/shared/src/tarieven.ts`. Reken per uur
    met de Eneco-tijdvakken, niet met de tarieftellers van de slimme meter. Na
    1-1-2027 geldt geen saldering meer.
-7. **Bouwvolgorde** volgens `docs/design/README.md`. Nog niet doen zonder overleg:
-   deployen naar CT 101, de Home Assistant-koppeling en de zonnesturing (start altijd in
+7. **Bouwvolgorde** volgens `docs/design/README.md`. Deployen gaat alleen via de workflow
+   `Deploy` (merge naar `main`; zie `infra/README.md`). Nog niet doen zonder overleg:
+   de Home Assistant-koppeling, het aansturen van apparaten en de zonnesturing (start altijd in
    schaduwmodus: rekenen en loggen, niets bedienen).

@@ -18,7 +18,11 @@ RUN npm run build
 
 # ---------- runtime: alleen productie-afhankelijkheden van de API ----------
 FROM node:24-alpine AS runtime
+# Commit-hash van de deploy; leeg = versie uit apps/api/package.json.
+ARG APP_VERSION=""
+LABEL org.opencontainers.image.title="thuis-app"
 ENV NODE_ENV=production \
+    APP_VERSION=${APP_VERSION} \
     HOST=0.0.0.0 \
     PORT=3000 \
     WEB_DIST_DIR=/app/apps/web/dist
