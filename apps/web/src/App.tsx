@@ -1,14 +1,21 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { ROL_LABEL, schermenVoor, type MeResponse, type Scherm } from '@thuis/shared';
-import { fetchMe } from './api';
+import { ROL_LABEL, schermenVoor, type MeResponse, type Overzicht as OverzichtData, type Scherm } from '@thuis/shared';
+import { fetchMe, fetchOverzicht } from './api';
+import { TabIcoon, ZonLogo } from './onderdelen/Iconen';
+import { ZijbalkOmgeving } from './onderdelen/Omgeving';
+import { Overzicht } from './schermen/Overzicht';
 import { Systeemstatus } from './Systeemstatus';
+import { useNu, usePeriodiek, type Laadstatus } from './usePeriodiek';
 
 /**
  * App-schil volgens docs/design/schermen/:
- * - website (Main.dc.html): zijbalk met hoofdmenu, inhoud rechts;
+ * - website (Main.dc.html): zijbalk met hoofdmenu, klok, weer en kamers; inhoud rechts;
  * - telefoon (App-Overzicht.dc.html): tabbalk onderaan met Overzicht, Energie, Klimaat, Beheer;
  * - gast (App-Gast.dc.html): geen menu, alleen kijken.
  */
+
+/** Hoe vaak het overzicht (stroom nu) ververst. */
+export const OVERZICHT_VERVERS_MS = 5_000;
 
 type Sessie = { kind: 'laden' } | { kind: 'ok'; me: MeResponse } | { kind: 'fout'; message: string };
 
@@ -42,21 +49,23 @@ function usePad(): [string, (pad: string) => void] {
   const ga = (nieuw: string) => {
     if (nieuw === pad) return;
     window.history.pushState(null, '', nieuw);
+    window.scrollTo?.(0, 0);
     setPad(nieuw);
   };
   return [pad, ga];
 }
 
-function Zon() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-    </svg>
-  );
-}
-
-function MenuLink({ scherm, actief, ga }: { scherm: Scherm; actief: boolean; ga: (pad: string) => void }) {
+function MenuLink({
+  scherm,
+  actief,
+  ga,
+  metIcoon = false,
+}: {
+  scherm: Scherm;
+  actief: boolean;
+  ga: (pad: string) => void;
+  metIcoon?: boolean;
+}) {
   const klik = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
@@ -64,13 +73,25 @@ function MenuLink({ scherm, actief, ga }: { scherm: Scherm; actief: boolean; ga:
   };
   return (
     <a href={scherm.pad} aria-current={actief ? 'page' : undefined} onClick={klik} className={scherm.fase ? 'zacht' : undefined}>
+      {metIcoon && <TabIcoon id={scherm.id} />}
       {scherm.titel}
       {scherm.fase && ` · ${scherm.fase}`}
     </a>
   );
 }
 
-function SchermInhoud({ scherm }: { scherm: Scherm }) {
+function SchermInhoud({
+  scherm,
+  nu,
+  overzicht,
+  ga,
+}: {
+  scherm: Scherm;
+  nu: Date;
+  overzicht: Laadstatus<OverzichtData>;
+  ga: (pad: string) => void;
+}) {
+  if (scherm.id === 'overzicht') return <Overzicht nu={nu} status={overzicht} ga={ga} />;
   return (
     <>
       <header className="paginakop">
@@ -102,6 +123,10 @@ function Gastweergave() {
 export function App() {
   const sessie = useSessie();
   const [pad, ga] = usePad();
+  const nu = useNu();
+  const beheerder = sessie.kind === 'ok' && sessie.me.rol === 'beheerder';
+  // Weer en kamers staan in de zijbalk van elk scherm, dus het overzicht ververst altijd.
+  const overzicht = usePeriodiek(fetchOverzicht, OVERZICHT_VERVERS_MS, beheerder);
 
   if (sessie.kind === 'laden') {
     return (
@@ -133,12 +158,13 @@ export function App() {
 
   const schermen = schermenVoor(me.rol);
   const actief = schermen.find((s) => s.pad === pad) ?? schermen[0]!;
+  const data = 'data' in overzicht ? overzicht.data : undefined;
 
   return (
     <div className="schil">
       <nav aria-label="Hoofdmenu" className="zijbalk">
         <div className="merk">
-          <Zon />
+          <ZonLogo />
           <span>Thuis</span>
         </div>
         <div className="menu">
@@ -146,6 +172,7 @@ export function App() {
             <MenuLink key={s.id} scherm={s} actief={s.id === actief.id} ga={ga} />
           ))}
         </div>
+        <ZijbalkOmgeving nu={nu} weer={data?.weer} kamers={data?.kamers} />
         <div className="gebruiker">
           <div className="vet">{me.email ?? 'Lokale ontwikkeling'}</div>
           <div className="zacht">{ROL_LABEL[me.rol]} · via Cloudflare Access</div>
@@ -153,14 +180,14 @@ export function App() {
       </nav>
 
       <main className="inhoud">
-        <SchermInhoud scherm={actief} />
+        <SchermInhoud scherm={actief} nu={nu} overzicht={overzicht} ga={ga} />
       </main>
 
       <nav aria-label="Tabs" className="tabbalk">
         {schermen
           .filter((s) => s.inTabbalk)
           .map((s) => (
-            <MenuLink key={s.id} scherm={s} actief={s.id === actief.id} ga={ga} />
+            <MenuLink key={s.id} scherm={s} actief={s.id === actief.id} ga={ga} metIcoon />
           ))}
       </nav>
     </div>

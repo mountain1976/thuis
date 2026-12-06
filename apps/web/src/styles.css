@@ -24,6 +24,8 @@
   --zon-licht: #fff4d6;
   --zon-tekst: #5b4300;
   --zon-fel: #f7c948;
+  /* Verwachting (lichter amber) in staafdiagrammen */
+  --zon-verwacht: #f2d58a;
 
   /* Verwarmen (oranje) */
   --warm: #c2410c;
@@ -336,5 +338,592 @@ dd {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Tekstmaten ---------- */
+
+.klein {
+  font-size: 13px;
+}
+
+.heel-klein {
+  font-size: 11px;
+}
+
+.link {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--link);
+}
+
+.ondertitel {
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+
+/* ---------- Zijbalk: klok, weer en kamers (Main.dc.html) ---------- */
+
+.omgeving {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rand);
+}
+
+.klok {
+  font: 600 40px var(--font-kop);
+  line-height: 1;
+}
+
+.klok-klein {
+  font-size: 28px;
+}
+
+.omgeving-datum {
+  font-size: 13px;
+  margin-top: 6px;
+}
+
+.omgeving .klein {
+  font-size: 12px;
+}
+
+.weer {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border-radius: var(--radius-klein);
+  background: var(--achtergrond);
+}
+
+.weer-temp {
+  font: 600 20px var(--font-kop);
+  line-height: 1.2;
+}
+
+.weer-temp span {
+  font: 400 13px var(--font);
+}
+
+.verwachting {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--zacht);
+}
+
+.verwachting > div {
+  padding: 8px 0;
+  border: 1px solid var(--rand);
+  border-radius: var(--radius-knop);
+}
+
+.verwachting .vet {
+  color: var(--tekst);
+}
+
+.kamer-kop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 14px;
+}
+
+.kamer-temp {
+  font: 600 20px var(--font-kop);
+}
+
+.kamer-temp-klein {
+  font: 600 17px var(--font-kop);
+}
+
+/* ---------- Inhoud: rasters en kaarten ---------- */
+
+.stapel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.stapel-klein {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.raster-2,
+.raster-3 {
+  display: grid;
+  gap: 16px;
+}
+
+.raster-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.raster-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.span-2 {
+  grid-column: span 2;
+}
+
+.kaart-kop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.kop-acties {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.kop-acties .label {
+  padding: 10px 14px;
+}
+
+.label-neutraal {
+  background: var(--achtergrond);
+  color: var(--zacht);
+  border: 1px solid var(--rand);
+}
+
+.knop:disabled {
+  cursor: not-allowed;
+  color: var(--zacht);
+  background: var(--achtergrond);
+}
+
+.knoppen {
+  display: flex;
+  gap: 8px;
+}
+
+.knop-breed {
+  flex: 1;
+}
+
+.knoppen .knop {
+  align-self: auto;
+}
+
+/* Stroom nu */
+.tegels-3,
+.tegels-4 {
+  display: grid;
+  gap: 12px;
+}
+
+.tegels-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tegels-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.tegel {
+  padding: 16px;
+  border-radius: var(--radius-klein);
+  background: var(--achtergrond);
+}
+
+.tegel-label {
+  font-size: 13px;
+  color: var(--zacht);
+}
+
+.tegel-waarde {
+  font: 600 30px var(--font-kop);
+  margin-top: 6px;
+  white-space: nowrap;
+}
+
+.tegel-zon {
+  background: var(--zon-licht);
+}
+
+.tegel-zon .tegel-label {
+  color: var(--zon-tekst);
+}
+
+.tegel-warm {
+  background: var(--warm-licht);
+}
+
+.tegel-warm .tegel-label {
+  color: var(--warm-tekst);
+}
+
+.tegel-groen {
+  background: var(--groen-licht);
+}
+
+.tegel-groen .tegel-label {
+  color: var(--groen-tekst);
+}
+
+.verdeling {
+  display: flex;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.deel-huis {
+  background: var(--huis);
+}
+
+.deel-airco {
+  background: var(--warm);
+}
+
+.deel-net {
+  background: var(--groen);
+}
+
+.verdeling-donker {
+  height: 10px;
+  border-radius: 5px;
+}
+
+.verdeling-donker .deel-airco {
+  background: var(--warm-fel);
+}
+
+.verdeling-donker .deel-net {
+  background: var(--groen-fel);
+}
+
+.verdeling-legenda {
+  display: flex;
+  gap: 20px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+/* Vandaag */
+.cijfers-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+
+.cijfer {
+  font: 600 24px var(--font-kop);
+}
+
+/* Klimaat */
+.klimaat-kaart {
+  padding: 20px;
+  gap: 12px;
+}
+
+.klimaat-kaart h3 {
+  font-size: 16px;
+}
+
+.klimaat-status {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--zacht);
+}
+
+.klimaat-warm {
+  border: 2px solid var(--warm);
+}
+
+.klimaat-warm .klimaat-status {
+  color: var(--warm-tekst);
+}
+
+.klimaat-koel {
+  border: 2px solid var(--koel);
+}
+
+.klimaat-koel .klimaat-status {
+  color: var(--koel-tekst);
+}
+
+.klimaat-temp {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.temp-groot {
+  font: 600 40px var(--font-kop);
+}
+
+/* Zon per uur */
+.staven {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 140px;
+}
+
+.staaf-kolom {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 100%;
+}
+
+.staaf {
+  width: 100%;
+  border-radius: 4px;
+}
+
+.staaf-zon {
+  background: var(--zon);
+}
+
+.staaf-verwacht {
+  background: var(--zon-verwacht);
+}
+
+/* Panelen */
+.panelen {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.paneel {
+  background: var(--donker);
+  color: #fff;
+  border-radius: 8px;
+  padding: 12px 6px;
+  text-align: center;
+}
+
+.paneel-waarde {
+  font: 600 16px var(--font-kop);
+}
+
+.paneel-naam {
+  font-size: 11px;
+  color: var(--donker-zacht);
+}
+
+/* Logboek */
+.logboek {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 10px 16px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.logregel {
+  display: contents;
+}
+
+/* ---------- Telefoonvariant (App-Overzicht.dc.html) ---------- */
+
+.alleen-telefoon {
+  display: none;
+}
+
+.stapel-telefoon {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kaart-telefoon {
+  background: var(--kaart);
+  border: 1px solid var(--rand);
+  border-radius: var(--radius-telefoon);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.omgeving-rij {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.weer-kort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.weer-kort .weer-temp span {
+  font-size: 12px;
+}
+
+.kamers-kort {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kamers-kort > div {
+  padding: 10px;
+  border-radius: var(--radius-klein);
+  background: var(--achtergrond);
+}
+
+.kaart-donker {
+  background: var(--donker);
+  color: #fff;
+  border-radius: var(--radius-telefoon);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.donker-label {
+  font-size: 14px;
+  color: var(--donker-zacht);
+}
+
+.donker-ok {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--groen-fel);
+}
+
+.zon-groot {
+  font: 600 44px var(--font-kop);
+  color: var(--zon-fel);
+}
+
+.donker-cijfers-2,
+.donker-cijfers-3 {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--donker-zacht);
+}
+
+.donker-cijfers-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.donker-cijfers-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.donker-waarde {
+  font: 600 17px var(--font-kop);
+  color: #fff;
+}
+
+.kop-telefoon {
+  font-size: 16px;
+  margin-top: 4px;
+}
+
+.klimaat-rij {
+  background: var(--kaart);
+  border: 1px solid var(--rand);
+  border-radius: var(--radius-kaart);
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: var(--raak);
+}
+
+.klimaat-rij.klimaat-warm {
+  border: 2px solid var(--warm);
+}
+
+.klimaat-rij.klimaat-koel {
+  border: 2px solid var(--koel);
+}
+
+.rij-icoon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: var(--radius-klein);
+  background: var(--achtergrond);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rij-icoon-verwarmen {
+  background: var(--warm-licht);
+}
+
+.rij-icoon-koelen {
+  background: var(--koel-licht);
+}
+
+.rij-tekst {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+}
+
+.tekst-verwarmen {
+  color: var(--warm-tekst);
+}
+
+.tekst-koelen {
+  color: var(--koel-tekst);
+}
+
+.rij-temp {
+  font: 600 24px var(--font-kop);
+}
+
+/* Middelbreed: rasters smaller maken. */
+@media (max-width: 1100px) {
+  .raster-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tegels-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .alleen-website {
+    display: none;
+  }
+
+  .alleen-telefoon {
+    display: block;
+  }
+
+  /* Op de telefoon staat de groet niet in beeld (App-Overzicht.dc.html). */
+  .alleen-website-kop,
+  .paginakop:has(.alleen-website-kop) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .tabbalk a {
+    flex-direction: column;
+    gap: 4px;
   }
 }
