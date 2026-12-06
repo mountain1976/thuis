@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "iconen": "node scripts/maak-iconen.mjs"
+    "iconen": "node scripts/maak-iconen.mjs",
+    "huis": "node scripts/maak-huis.mjs"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",

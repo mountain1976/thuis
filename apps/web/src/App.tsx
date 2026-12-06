@@ -1,8 +1,9 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { ROL_LABEL, schermenVoor, type MeResponse, type Overzicht as OverzichtData, type Scherm } from '@thuis/shared';
-import { fetchMe, fetchOverzicht } from './api';
+import { ROL_LABEL, schermenVoor, type Energie as EnergieData, type MeResponse, type Overzicht as OverzichtData, type Scherm } from '@thuis/shared';
+import { fetchEnergie, fetchMe, fetchOverzicht } from './api';
 import { TabIcoon, ZonLogo } from './onderdelen/Iconen';
 import { ZijbalkOmgeving } from './onderdelen/Omgeving';
+import { Energie } from './schermen/Energie';
 import { Overzicht } from './schermen/Overzicht';
 import { Systeemstatus } from './Systeemstatus';
 import { useNu, usePeriodiek, type Laadstatus } from './usePeriodiek';
@@ -16,6 +17,8 @@ import { useNu, usePeriodiek, type Laadstatus } from './usePeriodiek';
 
 /** Hoe vaak het overzicht (stroom nu) ververst. */
 export const OVERZICHT_VERVERS_MS = 5_000;
+/** Hoe vaak Energie ververst (alleen als het scherm open is). */
+export const ENERGIE_VERVERS_MS = 5_000;
 
 type Sessie = { kind: 'laden' } | { kind: 'ok'; me: MeResponse } | { kind: 'fout'; message: string };
 
@@ -84,14 +87,17 @@ function SchermInhoud({
   scherm,
   nu,
   overzicht,
+  energie,
   ga,
 }: {
   scherm: Scherm;
   nu: Date;
   overzicht: Laadstatus<OverzichtData>;
+  energie: Laadstatus<EnergieData>;
   ga: (pad: string) => void;
 }) {
   if (scherm.id === 'overzicht') return <Overzicht nu={nu} status={overzicht} ga={ga} />;
+  if (scherm.id === 'energie') return <Energie nu={nu} status={energie} />;
   return (
     <>
       <header className="paginakop">
@@ -127,6 +133,7 @@ export function App() {
   const beheerder = sessie.kind === 'ok' && sessie.me.rol === 'beheerder';
   // Weer en kamers staan in de zijbalk van elk scherm, dus het overzicht ververst altijd.
   const overzicht = usePeriodiek(fetchOverzicht, OVERZICHT_VERVERS_MS, beheerder);
+  const energie = usePeriodiek(fetchEnergie, ENERGIE_VERVERS_MS, beheerder && pad === '/energie');
 
   if (sessie.kind === 'laden') {
     return (
@@ -180,7 +187,7 @@ export function App() {
       </nav>
 
       <main className="inhoud">
-        <SchermInhoud scherm={actief} nu={nu} overzicht={overzicht} ga={ga} />
+        <SchermInhoud scherm={actief} nu={nu} overzicht={overzicht} energie={energie} ga={ga} />
       </main>
 
       <nav aria-label="Tabs" className="tabbalk">

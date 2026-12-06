@@ -44,6 +44,13 @@
   --groen-tekst: #14542f;
   --groen-fel: #4cc38a;
 
+  /* Nachtkaart met de huisillustratie (Energie) */
+  --nacht: #0e1a16;
+  --nacht-tekst: #e8f2ec;
+  --nacht-zacht: #9fb3a8;
+  --huis-licht: #b8c4bd;
+  --p1: #7fe3c1;
+
   /* Fout */
   --fout: #b42318;
   --fout-licht: #fde8e6;
@@ -925,5 +932,387 @@ dd {
   .tabbalk a {
     flex-direction: column;
     gap: 4px;
+  }
+}
+
+/* ---------- Energie (Energie.dc.html, App-Energie.dc.html) ---------- */
+
+.alleen-telefoon-blok {
+  display: none;
+}
+
+.periode {
+  display: flex;
+  gap: 6px;
+}
+
+.periode-kort {
+  display: grid;
+  grid-template-columns: repeat(4, 52px);
+  gap: 4px;
+}
+
+.seg {
+  min-height: var(--raak);
+  padding: 0 14px;
+  border-radius: var(--radius-knop);
+  border: 1px solid var(--rand-knop);
+  background: var(--kaart);
+  font: 500 14px var(--font);
+  color: var(--tekst);
+  cursor: pointer;
+}
+
+.periode-kort .seg {
+  padding: 0;
+}
+
+.seg[aria-pressed='true'] {
+  background: var(--tekst);
+  border-color: var(--tekst);
+  color: #fff;
+}
+
+.seg:disabled {
+  cursor: not-allowed;
+  color: var(--zacht);
+}
+
+.kaart-nacht {
+  background: var(--nacht);
+  border-radius: var(--radius-telefoon);
+  padding: 20px;
+  color: var(--nacht-tekst);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kaart-nacht h2 {
+  color: #fff;
+}
+
+.nacht-zacht,
+.nacht-regel {
+  color: var(--nacht-zacht);
+}
+
+.nacht-regel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.huis .flow {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 6 10;
+  animation: stroom 1.4s linear infinite;
+}
+
+.huis .flow-terug {
+  animation-direction: reverse;
+}
+
+.huis .pulse {
+  animation: puls 2.4s ease-in-out infinite;
+}
+
+.huis-zonloos .huis-tekening .pulse {
+  display: none;
+}
+
+@keyframes stroom {
+  to {
+    stroke-dashoffset: -32;
+  }
+}
+
+@keyframes puls {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .huis .flow,
+  .huis .pulse {
+    animation: none;
+  }
+}
+
+.stapel-16 {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cijfers-kaart {
+  padding: 20px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+
+.cijfer-22 {
+  font-size: 22px;
+}
+
+.h2-klein {
+  font-size: 16px;
+}
+
+.kaart-zon {
+  background: var(--zon-licht);
+  border-radius: var(--radius-kaart);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kaart-zon p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.zon-tekst {
+  color: var(--zon-tekst);
+}
+
+.prijzen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.prijzen-kop {
+  grid-column: span 2;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--zon-tekst);
+}
+
+.prijs-tegels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.prijs-tegels > div {
+  padding: 10px;
+  border-radius: var(--radius-knop);
+  background: var(--kaart);
+}
+
+.prijs-tegels .klein {
+  font-size: 12px;
+}
+
+.prijs-groot {
+  font: 600 18px var(--font-kop);
+}
+
+.kaart-kop-wrap {
+  flex-wrap: wrap;
+}
+
+.legenda {
+  display: flex;
+  gap: 16px;
+}
+
+.vlak {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+}
+
+.vlak-zon {
+  background: var(--zon);
+}
+
+.vlak-verbruik {
+  background: var(--zacht);
+}
+
+.vlak-verwacht {
+  background: var(--zon-verwacht);
+}
+
+.staven-paar {
+  gap: 8px;
+}
+
+.staaf-paar {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+}
+
+.staaf-paar .staaf {
+  width: 45%;
+  border-radius: 3px 3px 0 0;
+}
+
+.staaf-verbruik {
+  background: var(--zacht);
+}
+
+.staven-maand {
+  height: 120px;
+}
+
+.staven-maand .staaf {
+  border-radius: 3px 3px 0 0;
+}
+
+.verdeling-dik {
+  height: 18px;
+  border-radius: 9px;
+}
+
+.lijst-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  font-size: 14px;
+}
+
+.panelen-10 {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+
+.panelen-10 .paneel {
+  padding: 12px 4px;
+}
+
+.panelen-10 .paneel-waarde {
+  font-size: 15px;
+}
+
+/* Telefoon */
+.stapel-10 {
+  gap: 10px;
+}
+
+.kaart-nacht-telefoon {
+  padding: 14px;
+  gap: 10px;
+}
+
+.nacht-titel {
+  font: 600 15px var(--font-kop);
+  color: #fff;
+}
+
+.kop-donker {
+  color: var(--tekst);
+}
+
+.nacht-tegels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.nacht-tegel {
+  padding: 8px 10px;
+  border-radius: var(--radius-knop);
+  border: 1px solid var(--huis-licht);
+}
+
+.nacht-tegel-label {
+  color: var(--huis-licht);
+}
+
+.nacht-tegel-waarde {
+  font: 600 17px var(--font-kop);
+  color: #fff;
+}
+
+.rand-zon {
+  border-color: var(--zon-fel);
+}
+
+.rand-zon .nacht-tegel-label {
+  color: var(--zon-fel);
+}
+
+.rand-groen {
+  border-color: var(--groen-fel);
+}
+
+.rand-groen .nacht-tegel-label {
+  color: var(--groen-fel);
+}
+
+.rand-warm {
+  border-color: var(--warm-fel);
+}
+
+.rand-warm .nacht-tegel-label {
+  color: var(--warm-fel);
+}
+
+.kaart-compact {
+  background: var(--kaart);
+  border: 1px solid var(--rand);
+  border-radius: var(--radius-kaart);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cijfers-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cijfer-17 {
+  font-size: 17px;
+}
+
+.kaart-compact .staven {
+  gap: 3px;
+}
+
+.kaart-compact .staaf-paar {
+  gap: 1px;
+}
+
+@media (max-width: 1100px) {
+  .panelen-10 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .alleen-website-blok {
+    display: none;
+  }
+
+  .alleen-telefoon-blok {
+    display: block;
+  }
+
+  .paginakop {
+    flex-wrap: nowrap;
+    align-items: center;
   }
 }
