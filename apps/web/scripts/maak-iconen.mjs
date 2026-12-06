@@ -6,9 +6,10 @@ import { deflateSync } from 'node:zlib';
 const outDir = new URL('../public/icons/', import.meta.url);
 mkdirSync(outDir, { recursive: true });
 
-const BLAUW = [31, 111, 235];
-const WIT = [255, 255, 255];
-const ACHTERGROND = [244, 246, 248];
+// Kleuren uit docs/design: donkere kaart en zon-amber.
+const ACHTERGROND_ICOON = [20, 32, 26];
+const HUIS = [247, 201, 72];
+const ACHTERGROND = [244, 245, 241];
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -64,7 +65,7 @@ function icoon(size, { maskable }) {
     const dx = Math.max(r - x, x - (size - r), 0);
     const dy = Math.max(r - y, y - (size - r), 0);
     if (!maskable && dx * dx + dy * dy > r * r) return [...ACHTERGROND, 0];
-    return isHuis(x / size, y / size) ? [...WIT, 255] : [...BLAUW, 255];
+    return isHuis(x / size, y / size) ? [...HUIS, 255] : [...ACHTERGROND_ICOON, 255];
   });
 }
 

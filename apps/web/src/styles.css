@@ -1,28 +1,63 @@
+/*
+ * Ontwerptokens uit docs/design/schermen/ (leidend voor het uiterlijk).
+ * Kleur heeft betekenis: amber = zon, oranje = verwarmen, blauw = koelen,
+ * groen = teruglevering of in orde. Gebruik die kleuren nergens anders voor.
+ */
 :root {
-  --achtergrond: #f4f6f8;
+  /* Basis */
+  --achtergrond: #f4f5f1;
   --kaart: #ffffff;
-  --tekst: #1d2430;
-  --zacht: #5b6676;
-  --rand: #dde2e8;
-  --accent: #1f6feb;
-  --ok: #1a7f37;
-  --fout: #cf222e;
-  color-scheme: light dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.5;
-}
+  --rand: #e3e5de;
+  --rand-knop: #d9dcd3;
+  --lijn: #eef0ea;
+  --tekst: #14201a;
+  --zacht: #5b6660;
+  --link: #1f5fd1;
+  --huis: #8c958f;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --achtergrond: #0f141a;
-    --kaart: #18202a;
-    --tekst: #e6edf3;
-    --zacht: #9aa7b4;
-    --rand: #2a3542;
-    --accent: #4c94ff;
-    --ok: #3fb950;
-    --fout: #f85149;
-  }
+  /* Donkere kaart (zonnepanelen op de telefoon) */
+  --donker: #14201a;
+  --donker-zacht: #c9d0cb;
+
+  /* Zon (amber) */
+  --zon: #c98a00;
+  --zon-licht: #fff4d6;
+  --zon-tekst: #5b4300;
+  --zon-fel: #f7c948;
+
+  /* Verwarmen (oranje) */
+  --warm: #c2410c;
+  --warm-licht: #fdece3;
+  --warm-tekst: #8a2e0a;
+  --warm-fel: #f08a5d;
+
+  /* Koelen (blauw) */
+  --koel: #1f5fd1;
+  --koel-licht: #e5edfb;
+  --koel-tekst: #1a4ba8;
+
+  /* Teruglevering / in orde (groen) */
+  --groen: #1e7a46;
+  --groen-licht: #e3f3e9;
+  --groen-tekst: #14542f;
+  --groen-fel: #4cc38a;
+
+  /* Fout */
+  --fout: #b42318;
+  --fout-licht: #fde8e6;
+
+  --font: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-kop: 'Space Grotesk', Inter, system-ui, sans-serif;
+  --radius-knop: 10px;
+  --radius-klein: 12px;
+  --radius-kaart: 16px;
+  --radius-telefoon: 20px;
+  /* Minimale aanraakmaat op de telefoon. */
+  --raak: 44px;
+
+  color-scheme: light;
+  font-family: var(--font);
+  line-height: 1.5;
 }
 
 * {
@@ -35,67 +70,237 @@ body {
   color: var(--tekst);
 }
 
-.pagina {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: max(1.5rem, env(safe-area-inset-top)) 1rem 2rem;
+h1,
+h2,
+h3 {
+  font-family: var(--font-kop);
+  font-weight: 600;
+  margin: 0;
 }
 
 h1 {
-  margin: 0;
-  font-size: 2rem;
+  font-size: 32px;
 }
 
-.ondertitel {
-  margin: 0.25rem 0 1.5rem;
+h2 {
+  font-size: 18px;
+}
+
+a {
+  color: var(--tekst);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--link);
+}
+
+.zacht {
   color: var(--zacht);
 }
+
+.vet {
+  font-weight: 600;
+}
+
+/* ---------- Schil: zijbalk (website) ---------- */
+
+.schil {
+  min-height: 100vh;
+  display: flex;
+}
+
+.zijbalk {
+  flex: 0 0 240px;
+  background: var(--kaart);
+  border-right: 1px solid var(--rand);
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.merk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--zon);
+}
+
+.merk span {
+  font: 600 20px var(--font-kop);
+  color: var(--tekst);
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 15px;
+}
+
+.menu a {
+  min-height: var(--raak);
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: var(--radius-knop);
+}
+
+.menu a[aria-current='page'] {
+  background: var(--zon-licht);
+  font-weight: 600;
+  color: var(--tekst);
+}
+
+.gebruiker {
+  margin-top: auto;
+  padding: 14px;
+  border: 1px solid var(--rand);
+  border-radius: var(--radius-klein);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.inhoud {
+  flex: 1;
+  min-width: 0;
+  max-width: 1180px;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.paginakop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+/* ---------- Tabbalk (telefoon) ---------- */
+
+.tabbalk {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .zijbalk {
+    display: none;
+  }
+
+  .inhoud {
+    padding: 24px 20px calc(76px + 16px + env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+
+  h1 {
+    font-size: 24px;
+  }
+
+  .tabbalk {
+    position: fixed;
+    inset: auto 0 0;
+    height: calc(76px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--kaart);
+    border-top: 1px solid var(--rand);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    font-size: 12px;
+  }
+
+  .tabbalk a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--raak);
+    color: var(--zacht);
+  }
+
+  .tabbalk a[aria-current='page'] {
+    color: var(--tekst);
+    font-weight: 600;
+  }
+}
+
+/* ---------- Gastweergave ---------- */
+
+.gast,
+.midden {
+  max-width: 430px;
+  margin: 0 auto;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.midden {
+  min-height: 100vh;
+  justify-content: center;
+}
+
+/* ---------- Bouwstenen ---------- */
 
 .kaart {
   background: var(--kaart);
   border: 1px solid var(--rand);
-  border-radius: 12px;
-  padding: 1.25rem;
-}
-
-.kaart h2 {
-  margin: 0 0 0.75rem;
-  font-size: 1.1rem;
-}
-
-.status {
+  border-radius: var(--radius-kaart);
+  padding: 24px;
   display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kaart > * {
+  margin: 0;
+}
+
+.label {
+  display: inline-flex;
+  align-self: flex-start;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 14px;
   font-weight: 600;
-  margin: 0 0 1rem;
 }
 
-.bol {
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  background: currentColor;
+.label-ok {
+  background: var(--groen-licht);
+  color: var(--groen-tekst);
 }
 
-.status-ok {
-  color: var(--ok);
+.label-ok .bol {
+  background: var(--groen);
 }
 
-.status-fout {
+.label-info {
+  background: var(--koel-licht);
+  color: var(--koel-tekst);
+}
+
+.label-fout {
+  background: var(--fout-licht);
   color: var(--fout);
 }
 
-.detail {
-  color: var(--zacht);
-  font-size: 0.9rem;
+.bol {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 dl {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.35rem 1rem;
-  margin: 0;
+  gap: 6px 16px;
+  font-size: 14px;
 }
 
 dt {
@@ -106,12 +311,30 @@ dd {
   margin: 0;
 }
 
-button {
-  font: inherit;
-  padding: 0.5rem 1rem;
-  border-radius: 8px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: #fff;
+.knop {
+  align-self: flex-start;
+  min-height: var(--raak);
+  padding: 0 16px;
+  border-radius: var(--radius-knop);
+  border: 1px solid var(--rand-knop);
+  background: var(--kaart);
+  font: 500 14px var(--font);
+  color: var(--tekst);
   cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* Animaties (energiestromen) altijd uitzetten bij prefers-reduced-motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
