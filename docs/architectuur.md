@@ -67,6 +67,7 @@ Cloudflare Access staat vóór de hele hostname. Daarnaast controleert de API ze
 | GET | `/api/energie` | beheerder | Energie: stromen nu per airco, vandaag, per uur, waar de zon heen ging, per maand, per paneel |
 | GET | `/api/klimaat` | beheerder | Klimaat: airco’s (stand, doel, waarom, overrulen) en de regels van de zonnesturing |
 | GET | `/api/koppeling` | beheerder | Status van de koppeling met Home Assistant en welke entiteit waarvoor gebruikt wordt |
+| GET | `/api/logboek` | beheerder | Logboek van de zonnesturing (nu in het geheugen), nieuwste eerst |
 
 ## Home Assistant
 
@@ -77,6 +78,16 @@ ze voorbeelddata (`bron: "voorbeeld"`). De koppeling is **alleen lezen**: één 
 De entiteiten worden gezocht (Enphase Envoy, DSMR, Netatmo, weer) en zijn te overschrijven met
 `HA_ENTITEITEN` en `HA_PANELEN`. Kosten en besparing per uur met de Eneco-tijdvakken.
 Is Home Assistant onbereikbaar, dan antwoorden de schermroutes met 503 en een Nederlandse melding.
+
+## Zonnesturing (schaduwmodus)
+
+Met Home Assistant gekoppeld draait `SchaduwRegelaar` (`apps/api/src/regelaar/`) elke minuut:
+meten (P1 netto, buitentemperatuur, kamers), 10 minuten middelen, beslissen met de regels uit
+`REGELAAR_STANDAARD` (`packages/shared/src/zonnesturing.ts`) en loggen wat hij **zou** doen,
+met de reden. Hij bedient niets: er is geen code die apparaten aanstuurt. Omdat de airco's niet
+echt draaien, trekt hij per virtueel draaiende airco 900 W af van het overschot, en na elke
+start of stop meet hij opnieuw 10 minuten. Het logboek staat in het geheugen (weg na een
+herstart) tot de SQLite-auditlog er is.
 
 ## Deploy
 
@@ -93,4 +104,4 @@ uit staat. Alleen de container en images `thuis-app` worden aangeraakt, niet `cl
 ## Nog niet gebouwd
 
 - Gebruikerstabel, gastuitnodigingen, auditlog
-- Meldingen en de regelaar (schaduwmodus)
+- Meldingen; logboek bewaren in SQLite
