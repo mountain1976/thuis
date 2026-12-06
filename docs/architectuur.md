@@ -64,14 +64,20 @@ Cloudflare Access staat vóór de hele hostname. Daarnaast controleert de API ze
 | GET | `/api/health` | open | Status, versie, uptime, of de toegangscontrole aanstaat |
 | GET | `/api/me` | Access-token + rol | E-mailadres en rol van de ingelogde gebruiker |
 
-## Deploy (volgende mijlpaal)
+## Deploy
 
-Pull request → GitHub Actions (lint, test, build) → merge → self-hosted runner op CT 101
-haalt images op, doet een health-check en zet bij falen de vorige versie terug.
+Pull request → CI (lint, typecheck, test, build, Docker-rooktest) → merge naar `main` →
+CI op `main` groen → workflow `Deploy` op de self-hosted runner `thuis-app` (CT 101).
+
+`infra/deploy.sh` bouwt daar het image `thuis-app:<commit>`, start het met
+`docker compose -p thuis-app` op `HOST_BIND:HOST_PORT` (192.168.1.212:8080) en wacht tot
+`/api/health` `status: ok` en de nieuwe versie meldt. Lukt dat niet binnen 90 seconden,
+dan zet het script de vorige versie terug en faalt de workflow. De productieconfiguratie
+staat buiten de repo in `/opt/thuis/.env`; de deploy weigert als `CF_ACCESS_ENABLED` daar
+uit staat. Alleen de container en images `thuis-app` worden aangeraakt, niet `cloudflared`.
 
 ## Nog niet gebouwd
 
-- Deploy naar CT 101 en de tunnelroute naar de app (nu nog een nginx-testpagina op :8080)
 - Koppeling met Home Assistant
 - Overzicht en Energie volgens `docs/design/schermen/` (de schermen zijn nu lege plekken in de schil)
 - Gebruikerstabel, gastuitnodigingen, auditlog
