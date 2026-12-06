@@ -1,5 +1,11 @@
 /** Gedeelde types en constanten tussen API en web. */
 
+import type { Rol } from './rollen.js';
+
+export * from './rollen.js';
+export * from './schermen.js';
+export * from './tarieven.js';
+
 export const API_PREFIX = '/api';
 
 export type HealthStatus = 'ok';
@@ -24,5 +30,7 @@ export interface ApiError {
 export interface MeResponse {
   /** E-mailadres uit de Cloudflare Access-token; null als de controle uitstaat. */
   email: string | null;
+  /** Rol uit de eigen gebruikerslijst; beheerder als de controle uitstaat (lokale ontwikkeling). */
+  rol: Rol;
   accessCheck: boolean;
 }
