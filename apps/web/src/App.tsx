@@ -1,13 +1,23 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { ROL_LABEL, schermenVoor, type Energie as EnergieData, type Klimaat as KlimaatData, type LogRegel, type MeResponse, type Overzicht as OverzichtData, type Scherm } from '@thuis/shared';
-import { fetchEnergie, fetchKlimaat, fetchLogboek, fetchMe, fetchOverzicht } from './api';
+import {
+  ROL_LABEL,
+  schermenVoor,
+  type Beheer as BeheerData,
+  type Energie as EnergieData,
+  type Klimaat as KlimaatData,
+  type LogRegel,
+  type MeResponse,
+  type Overzicht as OverzichtData,
+  type Scherm,
+} from '@thuis/shared';
+import { fetchBeheer, fetchEnergie, fetchKlimaat, fetchLogboek, fetchMe, fetchOverzicht } from './api';
 import { TabIcoon, ZonLogo } from './onderdelen/Iconen';
 import { ZijbalkOmgeving } from './onderdelen/Omgeving';
+import { Beheer } from './schermen/Beheer';
 import { Energie } from './schermen/Energie';
 import { Klimaat } from './schermen/Klimaat';
 import { Logboek } from './schermen/Logboek';
 import { Overzicht } from './schermen/Overzicht';
-import { Systeemstatus } from './Systeemstatus';
 import { useNu, usePeriodiek, type Laadstatus } from './usePeriodiek';
 
 /**
@@ -25,6 +35,8 @@ export const ENERGIE_VERVERS_MS = 5_000;
 export const KLIMAAT_VERVERS_MS = 15_000;
 /** Hoe vaak het logboek ververst (alleen als het scherm open is). */
 export const LOGBOEK_VERVERS_MS = 30_000;
+/** Hoe vaak Beheer ververst (alleen als het scherm open is). */
+export const BEHEER_VERVERS_MS = 30_000;
 
 type Sessie = { kind: 'laden' } | { kind: 'ok'; me: MeResponse } | { kind: 'fout'; message: string };
 
@@ -96,6 +108,7 @@ function SchermInhoud({
   energie,
   klimaat,
   logboek,
+  beheer,
   ga,
 }: {
   scherm: Scherm;
@@ -104,24 +117,22 @@ function SchermInhoud({
   energie: Laadstatus<EnergieData>;
   klimaat: Laadstatus<KlimaatData>;
   logboek: Laadstatus<LogRegel[]>;
+  beheer: Laadstatus<BeheerData>;
   ga: (pad: string) => void;
 }) {
   if (scherm.id === 'overzicht') return <Overzicht nu={nu} status={overzicht} ga={ga} />;
   if (scherm.id === 'energie') return <Energie nu={nu} status={energie} />;
   if (scherm.id === 'klimaat') return <Klimaat status={klimaat} ga={ga} />;
   if (scherm.id === 'logboek') return <Logboek status={logboek} />;
+  if (scherm.id === 'beheer') return <Beheer status={beheer} ga={ga} />;
   return (
     <>
       <header className="paginakop">
         <h1>{scherm.titel}</h1>
       </header>
-      {scherm.id === 'beheer' ? (
-        <Systeemstatus />
-      ) : (
-        <section className="kaart">
-          <p className="zacht">Dit scherm wordt gebouwd volgens het ontwerp in docs/design/schermen/.</p>
-        </section>
-      )}
+      <section className="kaart">
+        <p className="zacht">Voor dit scherm is nog geen ontwerp. De zonnesturing staat nu onder Klimaat en Logboek.</p>
+      </section>
     </>
   );
 }
@@ -148,6 +159,7 @@ export function App() {
   const energie = usePeriodiek(fetchEnergie, ENERGIE_VERVERS_MS, beheerder && pad === '/energie');
   const klimaat = usePeriodiek(fetchKlimaat, KLIMAAT_VERVERS_MS, beheerder && pad === '/klimaat');
   const logboek = usePeriodiek(fetchLogboek, LOGBOEK_VERVERS_MS, beheerder && pad === '/logboek');
+  const beheer = usePeriodiek(fetchBeheer, BEHEER_VERVERS_MS, beheerder && pad === '/beheer');
 
   if (sessie.kind === 'laden') {
     return (
@@ -201,7 +213,16 @@ export function App() {
       </nav>
 
       <main className="inhoud">
-        <SchermInhoud scherm={actief} nu={nu} overzicht={overzicht} energie={energie} klimaat={klimaat} logboek={logboek} ga={ga} />
+        <SchermInhoud
+          scherm={actief}
+          nu={nu}
+          overzicht={overzicht}
+          energie={energie}
+          klimaat={klimaat}
+          logboek={logboek}
+          beheer={beheer}
+          ga={ga}
+        />
       </main>
 
       <nav aria-label="Tabs" className="tabbalk">

@@ -1476,3 +1476,81 @@ dd {
     grid-column: auto;
   }
 }
+
+/* ---------- Beheer (App-Beheer.dc.html) ---------- */
+
+.beheer-kaart {
+  padding: 16px 16px 6px;
+  gap: 0;
+}
+
+.beheer-kaart h2 {
+  margin-bottom: 6px;
+}
+
+.rij {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--lijn);
+  font-size: 14px;
+  min-height: var(--raak);
+}
+
+.breekbaar {
+  overflow-wrap: anywhere;
+}
+
+.pil {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.pil-ok {
+  color: var(--groen-tekst);
+  background: var(--groen-licht);
+}
+
+/* Zoals in het ontwerp (.wn): lichtamber voor "let op". */
+.pil-let-op {
+  color: var(--zon-tekst);
+  background: var(--zon-licht);
+}
+
+.pil-onbekend {
+  color: var(--zacht);
+  background: var(--achtergrond);
+}
+
+.tekstknop {
+  min-height: var(--raak);
+  border: 0;
+  background: none;
+  font: 600 14px var(--font);
+  color: var(--link);
+  cursor: pointer;
+  padding: 0;
+}
+
+.tekstknop:disabled {
+  color: var(--zacht);
+  cursor: not-allowed;
+}
+
+.uitlogknop {
+  min-height: 48px;
+  border-radius: var(--radius-klein);
+  border: 1px solid var(--rand-knop);
+  background: var(--kaart);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  max-width: 430px;
+}

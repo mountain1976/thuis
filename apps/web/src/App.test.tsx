@@ -16,6 +16,7 @@ function stubApi(me: MeResponse | number) {
     if (url === '/api/me') return typeof me === 'number' ? new Response('', { status: me }) : Response.json(me);
     if (url === '/api/overzicht') return Response.json(voorbeeldOverzicht(new Date()));
     if (url === '/api/energie') return Response.json(voorbeeldEnergie(new Date()));
+    if (url === '/api/beheer') return Response.json({ gebruikers: [], beveiliging: [], koppelingen: [] });
     return Response.json(health);
   });
   vi.stubGlobal('fetch', fetchMock);
