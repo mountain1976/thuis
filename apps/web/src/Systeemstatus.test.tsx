@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { HealthResponse } from '@thuis/shared';
-import { App } from './App';
+import { Systeemstatus } from './Systeemstatus';
 
 const health: HealthResponse = {
   status: 'ok',
@@ -16,17 +16,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('App', () => {
-  it('toont de titel Thuis', () => {
+describe('Systeemstatus', () => {
+  it('toont dat de status wordt opgehaald', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
-    render(<App />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Thuis' })).toBeTruthy();
+    render(<Systeemstatus />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Systeemstatus' })).toBeTruthy();
     expect(screen.getByText('Status ophalen…')).toBeTruthy();
   });
 
   it('toont de status als de server gezond is', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(health)));
-    render(<App />);
+    render(<Systeemstatus />);
     expect(await screen.findByText('Alles in orde')).toBeTruthy();
     expect(screen.getByText('1 u 2 min')).toBeTruthy();
     expect(screen.getByText('Aan')).toBeTruthy();
@@ -35,7 +35,7 @@ describe('App', () => {
 
   it('toont een foutmelding als de server niet bereikbaar is', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 502 })));
-    render(<App />);
+    render(<Systeemstatus />);
     expect(await screen.findByText('Geen verbinding met de server')).toBeTruthy();
     expect(screen.getByText(/status 502/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Opnieuw proberen' })).toBeTruthy();
@@ -47,7 +47,7 @@ describe('App', () => {
       .mockResolvedValueOnce(new Response('', { status: 502 }))
       .mockResolvedValueOnce(Response.json(health));
     vi.stubGlobal('fetch', mock);
-    render(<App />);
+    render(<Systeemstatus />);
     fireEvent.click(await screen.findByRole('button', { name: 'Opnieuw proberen' }));
     expect(await screen.findByText('Alles in orde')).toBeTruthy();
     expect(mock).toHaveBeenCalledTimes(2);
