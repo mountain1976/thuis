@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { RECHTEN, type ApiError, type Energie, type Klimaat, type Overzicht } from '@thuis/shared';
+import { RECHTEN, type ApiError, type Energie, type Klimaat, type LogRegel, type Overzicht } from '@thuis/shared';
 import type { GegevensBron } from '../bron.js';
 
 /**
@@ -39,5 +39,8 @@ export const schermRoutes: FastifyPluginAsync<{ bron: GegevensBron }> = async (a
   );
   app.get('/klimaat', (request, reply): Promise<Klimaat | undefined> =>
     lever(request, reply, () => opts.bron.klimaat(new Date())),
+  );
+  app.get('/logboek', (request, reply): Promise<LogRegel[] | undefined> =>
+    lever(request, reply, () => opts.bron.logboek(new Date())),
   );
 };

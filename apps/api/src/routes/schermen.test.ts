@@ -72,8 +72,19 @@ describe('GET /api/klimaat', () => {
   });
 });
 
+describe('GET /api/logboek', () => {
+  it('geeft het logboek, nieuwste eerst', async () => {
+    app = await lokaleApp();
+    const res = await app.inject({ method: 'GET', url: '/api/logboek' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<{ tijd: string; tekst: string }[]>();
+    expect(body[0]?.tekst).toBe('Zonnesturing startte airco woonkamer · verwarmen naar 20°');
+    expect(body).toHaveLength(4);
+  });
+});
+
 describe('rechten', () => {
-  it.each(['/overzicht', '/energie', '/klimaat'])('weigert een gast op %s (geen historie of logboek)', async (url) => {
+  it.each(['/overzicht', '/energie', '/klimaat', '/logboek'])('weigert een gast op %s (geen historie of logboek)', async (url) => {
     app = Fastify();
     app.decorateRequest('rol', null);
     app.addHook('onRequest', async (request) => {
