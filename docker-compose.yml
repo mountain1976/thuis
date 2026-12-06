@@ -1,0 +1,22 @@
+# Thuis-app: API + PWA in één container.
+# Configuratie komt uit .env (kopieer .env.example; .env nooit committen).
+services:
+  thuis-app:
+    build: .
+    image: thuis-app:latest
+    container_name: thuis-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Binnen de container altijd poort 3000; de buitenkant regel je met HOST_PORT.
+      PORT: "3000"
+    ports:
+      # Standaard alleen op localhost: de Cloudflare Tunnel is de enige ingang.
+      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-3000}:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
