@@ -1,9 +1,10 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { ROL_LABEL, schermenVoor, type Energie as EnergieData, type Klimaat as KlimaatData, type LogRegel, type MeResponse, type Overzicht as OverzichtData, type Scherm } from '@thuis/shared';
-import { fetchEnergie, fetchKlimaat, fetchLogboek, fetchMe, fetchOverzicht } from './api';
+import { fetchEnergie, fetchGast, fetchKlimaat, fetchLogboek, fetchMe, fetchOverzicht } from './api';
 import { TabIcoon, ZonLogo } from './onderdelen/Iconen';
 import { ZijbalkOmgeving } from './onderdelen/Omgeving';
 import { Energie } from './schermen/Energie';
+import { Gast } from './schermen/Gast';
 import { Klimaat } from './schermen/Klimaat';
 import { Logboek } from './schermen/Logboek';
 import { Overzicht } from './schermen/Overzicht';
@@ -25,6 +26,8 @@ export const ENERGIE_VERVERS_MS = 5_000;
 export const KLIMAAT_VERVERS_MS = 15_000;
 /** Hoe vaak het logboek ververst (alleen als het scherm open is). */
 export const LOGBOEK_VERVERS_MS = 30_000;
+/** Hoe vaak de gastweergave ververst. */
+export const GAST_VERVERS_MS = 10_000;
 
 type Sessie = { kind: 'laden' } | { kind: 'ok'; me: MeResponse } | { kind: 'fout'; message: string };
 
@@ -126,18 +129,6 @@ function SchermInhoud({
   );
 }
 
-function Gastweergave() {
-  return (
-    <main className="gast">
-      <h1>Welkom</h1>
-      <p className="label label-info">Alleen kijken</p>
-      <section className="kaart">
-        <p className="zacht">Je ziet hier alleen de stand van het huis.</p>
-      </section>
-    </main>
-  );
-}
-
 export function App() {
   const sessie = useSessie();
   const [pad, ga] = usePad();
@@ -148,6 +139,7 @@ export function App() {
   const energie = usePeriodiek(fetchEnergie, ENERGIE_VERVERS_MS, beheerder && pad === '/energie');
   const klimaat = usePeriodiek(fetchKlimaat, KLIMAAT_VERVERS_MS, beheerder && pad === '/klimaat');
   const logboek = usePeriodiek(fetchLogboek, LOGBOEK_VERVERS_MS, beheerder && pad === '/logboek');
+  const gast = usePeriodiek(fetchGast, GAST_VERVERS_MS, sessie.kind === 'ok' && sessie.me.rol === 'gast');
 
   if (sessie.kind === 'laden') {
     return (
@@ -175,7 +167,7 @@ export function App() {
   }
 
   const { me } = sessie;
-  if (me.rol === 'gast') return <Gastweergave />;
+  if (me.rol === 'gast') return <Gast status={gast} />;
 
   const schermen = schermenVoor(me.rol);
   const actief = schermen.find((s) => s.pad === pad) ?? schermen[0]!;
