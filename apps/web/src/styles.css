@@ -1,0 +1,117 @@
+:root {
+  --achtergrond: #f4f6f8;
+  --kaart: #ffffff;
+  --tekst: #1d2430;
+  --zacht: #5b6676;
+  --rand: #dde2e8;
+  --accent: #1f6feb;
+  --ok: #1a7f37;
+  --fout: #cf222e;
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --achtergrond: #0f141a;
+    --kaart: #18202a;
+    --tekst: #e6edf3;
+    --zacht: #9aa7b4;
+    --rand: #2a3542;
+    --accent: #4c94ff;
+    --ok: #3fb950;
+    --fout: #f85149;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--achtergrond);
+  color: var(--tekst);
+}
+
+.pagina {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: max(1.5rem, env(safe-area-inset-top)) 1rem 2rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 2rem;
+}
+
+.ondertitel {
+  margin: 0.25rem 0 1.5rem;
+  color: var(--zacht);
+}
+
+.kaart {
+  background: var(--kaart);
+  border: 1px solid var(--rand);
+  border-radius: 12px;
+  padding: 1.25rem;
+}
+
+.kaart h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  margin: 0 0 1rem;
+}
+
+.bol {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-ok {
+  color: var(--ok);
+}
+
+.status-fout {
+  color: var(--fout);
+}
+
+.detail {
+  color: var(--zacht);
+  font-size: 0.9rem;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+
+dt {
+  color: var(--zacht);
+}
+
+dd {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
