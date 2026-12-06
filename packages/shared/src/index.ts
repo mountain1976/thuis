@@ -6,7 +6,9 @@ export * from './rollen.js';
 export * from './schermen.js';
 export * from './tarieven.js';
 export * from './overzicht.js';
+export * from './energie.js';
 export * from './voorbeeld/overzicht.js';
+export * from './voorbeeld/energie.js';
 
 export const API_PREFIX = '/api';
 
