@@ -10,7 +10,11 @@ import {
 async function haal<T>(pad: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${API_PREFIX}${pad}`, { signal, headers: { Accept: 'application/json' } });
   if (res.status === 403) throw new Error('Je hebt geen toegang tot deze app.');
-  if (!res.ok) throw new Error(`De server antwoordde met status ${res.status}`);
+  if (!res.ok) {
+    // De API geeft een Nederlandse melding mee (bijv. als Home Assistant niet bereikbaar is).
+    const body = (await res.json().catch(() => null)) as { message?: unknown } | null;
+    throw new Error(typeof body?.message === 'string' ? body.message : `De server antwoordde met status ${res.status}`);
+  }
   return (await res.json()) as T;
 }
 

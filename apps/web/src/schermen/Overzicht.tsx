@@ -293,20 +293,22 @@ function KlimaatKaartWebsite({ kaart }: { kaart: KlimaatKaart }) {
         )}
       </div>
       <p className="klein zacht">{kaart.uitleg}</p>
-      <div className="knoppen">
-        {knoppen.map((k) => (
-          <button
-            key={k.tekst}
-            className={`knop${'breed' in k && k.breed ? ' knop-breed' : ''}`}
-            type="button"
-            aria-label={'label' in k ? k.label : undefined}
-            disabled
-            title={NOG_NIET_BEDIENEN}
-          >
-            {k.tekst}
-          </button>
-        ))}
-      </div>
+      {kaart.aanwezig && (
+        <div className="knoppen">
+          {knoppen.map((k) => (
+            <button
+              key={k.tekst}
+              className={`knop${'breed' in k && k.breed ? ' knop-breed' : ''}`}
+              type="button"
+              aria-label={'label' in k ? k.label : undefined}
+              disabled
+              title={NOG_NIET_BEDIENEN}
+            >
+              {k.tekst}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

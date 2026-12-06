@@ -54,6 +54,16 @@ describe('Overzicht (website)', () => {
     expect(within(nu).getByRole('img', { name: 'Verdeling zonnestroom: 27 procent huis, 73 procent net' })).toBeTruthy();
   });
 
+  it('toont zonder airco geen knoppen en zegt dat de gegevens live zijn', () => {
+    const data = voorbeeldOverzicht(NU);
+    data.bron = 'live';
+    data.klimaat = data.klimaat.map((k) => ({ ...k, aanwezig: false, status: 'Geen airco' }));
+    toon(data);
+    expect(within(screen.getByRole('region', { name: 'Klimaat' })).queryAllByRole('button')).toHaveLength(0);
+    expect(screen.getByText('live · lokaal')).toBeTruthy();
+    expect(screen.getByText('Woensdag 15 april · 13:42 · buiten 11 °C')).toBeTruthy();
+  });
+
   it('toont het logboek met tijden', () => {
     toon(voorbeeldOverzicht(NU));
     const log = screen.getByRole('region', { name: 'Logboek' });
