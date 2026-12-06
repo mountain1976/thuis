@@ -1,0 +1,103 @@
+# Ontwerp thuis-app
+
+Dit is de ontwerpbasis voor de app op `thuis.agentic-sdw.com`. Het ontwerp in deze map is leidend voor uiterlijk, schermindeling en gedrag. De interface is Nederlandstalig.
+
+## Wat staat waar
+
+| Bestand | Inhoud |
+| --- | --- |
+| `schermen/Main.dc.html` | Website · Overzicht (zijbalk met klok, weer en kamertemperaturen; stroom nu; vandaag; klimaat; zon per uur; panelen; logboek) |
+| `schermen/Energie.dc.html` | Website · Energie (huisillustratie met energiestromen, stroomprijs, per uur, per maand, per paneel) |
+| `schermen/App-Overzicht.dc.html` | Telefoon · Overzicht |
+| `schermen/App-Energie.dc.html` | Telefoon · Energie (compacte huisillustratie) |
+| `schermen/App-Woonkamer.dc.html` | Telefoon · Airco woonkamer met zonnesturing en overrulen |
+| `schermen/App-Beheer.dc.html` | Telefoon · Beheer (gebruikers, beveiliging, back-up, koppelingen) |
+| `schermen/App-Gast.dc.html` | Telefoon · Gastweergave (alleen kijken) |
+| `schermen/canvas.json` | Plaatsing van de schermen op het ontwerpcanvas (niet nodig voor de bouw) |
+
+De `.dc.html`-bestanden komen uit een ontwerptool. Gebruik ze als **referentie**: neem HTML-structuur, CSS (kleuren, maten, typografie) en de SVG van de huisillustratie over in React-componenten. Attributen als `sc-for` en `data-props` zijn van de ontwerptool en horen niet in de app. Alle getallen in de schermen zijn voorbeeldwaarden voor een zonnige middag in april.
+
+Het volledige design doc (twee tabbladen: ontwerp en programma-opzet) staat in Claude. Exporteer die als Markdown naar `docs/design/design-doc.md` en `docs/design/programma-opzet.md`. De kern staat hieronder.
+
+## Ontwerpregels
+
+- **Kleur heeft betekenis:** amber is zon, oranje is verwarmen, blauw is koelen, groen is teruglevering of in orde.
+- **Uitleg bij automatisch gedrag:** elke automatische actie toont waarom, bijvoorbeeld "overschot 1.240 W > 800 W".
+- **Overrulen gaat voor:** wie zelf bedient, gaat voor, en de app toont tot wanneer.
+- **Telefoon:** knoppen minimaal 44 px; de website werkt ook op telefoonbreedte.
+- **Beweging:** de energiestromen in de huisillustratie zijn geanimeerd; respecteer `prefers-reduced-motion`.
+- **Huisillustratie:** isometrisch, 8 panelen op het schuine dak (rijen van 5, 1 en 2) en 2 op de platte carport aan de zijkant; netaansluiting als kabel in de grond, geen mast.
+
+## Huidige installatie (6 december 2026)
+
+| Onderdeel | Adres | Opmerking |
+| --- | --- | --- |
+| Proxmox VE 9 (GMKtec NucBox G10) | `192.168.1.210:8006` | Host in de meterkast, bedraad |
+| Home Assistant OS (VM 100) | `http://192.168.1.211` | Luistert op de standaard webpoort, niet op 8123 |
+| Container `thuis-app` (CT 101, Debian 13 + Docker) | `192.168.1.212` | Hier draaien cloudflared en straks de app |
+| Router | `192.168.1.1` | DHCP-pool `.2` tot `.200` |
+| Publiek adres | `https://thuis.agentic-sdw.com` | Cloudflare Tunnel `thuis` + Access (Google-login, twee beheerders) |
+
+De tunnelroute wijst nu naar `http://192.168.1.212:8080` (tijdelijke nginx-testpagina). De app moet die poort overnemen, of de route wordt aangepast.
+
+Gekoppeld in Home Assistant: DSMR (P1-kabel), Enphase Envoy (10 micro-omvormers, firmware 8.3), Philips Hue, Netatmo (weerstation, buitenmodule, binnenmodules woonkamer en slaapkamer). Nog niet: Atag ONE, Buienradar, Forecast.Solar, Daikin (airco's zijn nog niet gekocht).
+
+## Architectuur
+
+- **Home Assistant** is de apparaatlaag en bewaart de meethistorie. De HA-interface gaat niet door de tunnel.
+- **Backend** (`apps/api`, Node + Fastify + TypeScript): WebSocket naar Home Assistant met een long-lived token van een gebruiker zonder beheerrechten. Modules: koppeling, energie, regelaar, meldingen (web-push), gebruikers en auditlog (SQLite).
+- **Frontend** (`apps/web`, React PWA): Overzicht, Energie, Klimaat, Verlichting, Zonnesturing, Logboek, Beheer.
+- **Beveiliging:** de backend valideert de header `Cf-Access-Jwt-Assertion` (handtekening en audience) en zoekt daarna de rol op in de eigen gebruikerstabel. Geheimen alleen in `.env` op de mini-pc en in GitHub Secrets.
+- **Deploy:** pull request → GitHub Actions (lint, test, build) → merge → self-hosted runner op CT 101 haalt images op, doet een health-check en zet bij falen de vorige versie terug.
+
+## Rollen
+
+| Rol | Mag zien | Mag bedienen | Inloggen |
+| --- | --- | --- | --- |
+| Beheerder (2) | Alles | Alles, inclusief regels en gebruikersbeheer | Google met tweestapsverificatie |
+| Gast | Live energie, kamertemperaturen, standen van airco, cv en lampen | Niets | Eenmalige code per e-mail, toegang verloopt |
+
+Gasten zien geen aanwezigheid, historie, logboek of systeemstatus.
+
+## Energie en tarieven (Eneco VoordeelMomenten, vast)
+
+| Post | Bedrag |
+| --- | --- |
+| Standaardtarief (05:00–10:00 en 17:00–22:00) | € 0,29138 per kWh |
+| Voordeeltarief (10:00–17:00 en 22:00–05:00) | € 0,23722 per kWh |
+| Terugleververgoeding | € 0,15088 per kWh, vanaf 1-1-2027 € 0,07460 |
+| Terugleverkosten | € 0,14088 per kWh, vanaf 1-1-2027 € 0,04505 |
+| Gas | € 1,40113 per m³ |
+
+De salderingsregeling stopt op 1 januari 2027. De tarieftellers van de slimme meter (tarief 1 en 2) vallen niet samen met de Eneco-tijdvakken: reken kosten en besparing per uur uit met de tijdvakken hierboven. Zet de tarieven in `packages/shared`.
+
+Zonnepanelen: 10 × JA Solar 430 Wp (4,3 kWp), Enphase IQ8MC, circa 4,6–4,7 MWh per jaar.
+
+## Zonnesturing (regelaar)
+
+Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent mee en logt wat hij zou doen, zonder iets te bedienen. Alle getallen zijn instelbaar in de app.
+
+| Ruimte | Prioriteit | Verwarmen | Koelen |
+| --- | --- | --- | --- |
+| Woonkamer | 1 | tot minimaal 20 °C | tot 23 °C |
+| Slaapkamer | 2, alleen bij restcapaciteit | tot 19 °C | tot 22 °C |
+
+1. **Seizoen:** verwarmen onder 15 °C buiten, koelen boven 20 °C, daartussen niets.
+2. **Starten woonkamer:** teruglevering 10 minuten gemiddeld boven 800 W en de kamer is niet op doeltemperatuur.
+3. **Starten slaapkamer:** woonkamer draait of is op temperatuur, en de teruglevering blijft 10 minuten boven 700 W.
+4. **Stoppen:** 10 minuten gemiddeld meer dan 300 W afname van het net. Slaapkamer eerst, na nog eens 10 minuten de woonkamer. Ook stoppen als het doel is bereikt.
+5. **Bescherming:** minimaal 30 minuten aan en 15 minuten uit.
+6. **Overrulen:** handmatige bediening gaat voor, 1, 2 of 4 uur of tot morgen.
+7. **Cv:** verwarmt de airco de woonkamer op zon, dan gaat het doel van de Atag ONE tijdelijk 1 °C omlaag.
+8. **Onecta-fase:** maximaal één opdracht per 10 minuten per unit en status eens per 15 minuten (limiet 200 verzoeken per dag). Vervalt met Faikin (lokaal via MQTT).
+9. **Tariefvakken:** bij overschot vóór 17:00 mag de woonkamer 1 °C verder dan het doel. Apparaten die kunnen wachten krijgen het advies om na 22:00 te draaien.
+10. **Vangnet in Home Assistant:** hoort HA 15 minuten niets van de backend, dan zet het de op zon gestarte apparaten uit.
+
+## Bouwvolgorde
+
+1. Skelet (monorepo, health-check, CI).
+2. Deploy naar CT 101 via de runner; de tunnelroute wijst naar de app.
+3. Overzicht en Energie volgens `schermen/`, eerst met voorbeelddata, daarna live uit Home Assistant.
+4. Gebruikers en rollen, gastweergave, auditlog.
+5. Meldingen en de regelaar in schaduwmodus.
+6. Hue-schermen, later airco en stekkers.

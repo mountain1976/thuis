@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>App — overzicht</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#14201A;text-decoration:none}a:hover{color:#1F5FD1}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#F4F5F1;font-family:Inter,sans-serif;color:#14201A;display:flex;flex-direction:column">
+<div style="flex:1;padding:24px 20px 16px;display:flex;flex-direction:column;gap:14px;overflow:hidden">
+
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Thuis</h1>
+<div style="background:#fff;border:1px solid #E3E5DE;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<div><div style="font:600 28px 'Space Grotesk',sans-serif;line-height:1">13:42</div><div style="font-size:12px;color:#5B6660;margin-top:4px">wo 15 april</div></div>
+<div style="display:flex;align-items:center;gap:8px">
+<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke-width="1.6" aria-hidden="true"><circle cx="9" cy="9" r="3.2" stroke="#C98A00"></circle><path d="M9 2.5v1.3M3.8 9H2.5M4.4 4.4l.9.9M13.6 4.4l-.9.9" stroke="#C98A00"></path><path d="M8 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.4A2.8 2.8 0 0 0 8 20z" stroke="#5B6660" fill="#fff"></path></svg>
+<div><div style="font:600 20px 'Space Grotesk',sans-serif;line-height:1.1">11° <span style="font:400 12px Inter,sans-serif;color:#5B6660">buiten</span></div><div style="font-size:11px;color:#5B6660">Half bewolkt · 14° / 6°</div></div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<div style="padding:10px;border-radius:12px;background:#F4F5F1"><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:12px;color:#5B6660">Woonkamer</span><span style="font:600 17px 'Space Grotesk',sans-serif">19,4°</span></div><svg width="100%" height="30" viewBox="0 0 220 34" preserveAspectRatio="none" role="img" aria-label="Woonkamer laatste 24 uur, 18,0 tot 19,4 graden"><polyline points="{{wk}}" fill="none" stroke="#C2410C" stroke-width="2.5"></polyline></svg></div>
+<div style="padding:10px;border-radius:12px;background:#F4F5F1"><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:12px;color:#5B6660">Slaapkamer</span><span style="font:600 17px 'Space Grotesk',sans-serif">17,8°</span></div><svg width="100%" height="30" viewBox="0 0 220 34" preserveAspectRatio="none" role="img" aria-label="Slaapkamer laatste 24 uur, 17,2 tot 18,1 graden"><polyline points="{{sk}}" fill="none" stroke="#5B6660" stroke-width="2.5"></polyline></svg></div>
+</div>
+</div>
+
+<div style="background:#14201A;color:#fff;border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:14px;color:#C9D0CB">Zonnepanelen nu</span><span style="font-size:12px;font-weight:600;color:#4CC38A">Zonnesturing aan</span></div>
+<div style="font:600 44px 'Space Grotesk',sans-serif;color:#F7C948">2,84 kW</div>
+<div style="display:flex;height:10px;border-radius:5px;overflow:hidden" role="img" aria-label="Huis 22 procent, airco 33 procent, net 45 procent">
+<div style="width:22%;background:#8C958F"></div><div style="width:33%;background:#F08A5D"></div><div style="width:45%;background:#4CC38A"></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:12px;color:#C9D0CB">
+<div>Huis<div style="font:600 17px 'Space Grotesk',sans-serif;color:#fff">0,62 kW</div></div>
+<div>Airco<div style="font:600 17px 'Space Grotesk',sans-serif;color:#fff">0,95 kW</div></div>
+<div>Naar net<div style="font:600 17px 'Space Grotesk',sans-serif;color:#fff">1,27 kW</div></div>
+</div>
+</div>
+
+<h2 style="font-size:16px;margin-top:4px">Klimaat</h2>
+<a href="App-Woonkamer.dc.html" style="background:#fff;border:2px solid #C2410C;border-radius:16px;padding:14px 16px;display:flex;align-items:center;gap:14px">
+<div style="width:44px;height:44px;border-radius:12px;background:#FDECE3;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#C2410C" stroke-width="2" aria-hidden="true"><path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"></path></svg></div>
+<div style="flex:1"><div style="font-weight:600;font-size:15px">Woonkamer</div><div style="font-size:13px;color:#8A2E0A">Verwarmt op zon → 20°</div></div>
+<div style="font:600 24px 'Space Grotesk',sans-serif">19,4°</div>
+</a>
+<div style="background:#fff;border:1px solid #E3E5DE;border-radius:16px;padding:14px 16px;display:flex;align-items:center;gap:14px">
+<div style="width:44px;height:44px;border-radius:12px;background:#F4F5F1;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5B6660" stroke-width="2" aria-hidden="true"><path d="M3 18v-6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v6M3 14h18M5 9V6h14v3"></path></svg></div>
+<div style="flex:1"><div style="font-weight:600;font-size:15px">Slaapkamer</div><div style="font-size:13px;color:#5B6660">Wacht op restruimte</div></div>
+<div style="font:600 24px 'Space Grotesk',sans-serif">17,8°</div>
+</div>
+<div style="background:#fff;border:1px solid #E3E5DE;border-radius:16px;padding:14px 16px;display:flex;align-items:center;gap:14px">
+<div style="width:44px;height:44px;border-radius:12px;background:#F4F5F1;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5B6660" stroke-width="2" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"></path></svg></div>
+<div style="flex:1"><div style="font-weight:600;font-size:15px">Cv · Atag ONE</div><div style="font-size:13px;color:#5B6660">Doel 19° · tijdelijk −1°</div></div>
+<div style="font:600 24px 'Space Grotesk',sans-serif">19,4°</div>
+</div>
+</div>
+
+<nav aria-label="Tabs" style="height:76px;background:#fff;border-top:1px solid #E3E5DE;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));font-size:12px">
+<a href="#" aria-current="page" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:600;color:#14201A"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"></path></svg>Overzicht</a>
+<a href="App-Energie.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#5B6660"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"></path></svg>Energie</a>
+<a href="App-Woonkamer.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#5B6660"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"></path></svg>Klimaat</a>
+<a href="App-Beheer.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#5B6660"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"></path></svg>Beheer</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const spark = (ts) => {
+      const lo = Math.min(...ts), hi = Math.max(...ts);
+      return ts.map((t, i) => (i * 220 / 23).toFixed(1) + ',' + (31 - (t - lo) / (hi - lo) * 28).toFixed(1)).join(' ');
+    };
+    return {
+      wk: spark([18.9,18.7,18.5,18.4,18.3,18.2,18.1,18.0,18.3,18.6,18.7,18.8,18.9,19.0,19.2,19.4,19.4,19.3,19.2,19.1,19.0,19.0,18.9,18.9]),
+      sk: spark([17.9,17.8,17.7,17.6,17.5,17.4,17.3,17.2,17.3,17.5,17.6,17.7,17.8,17.8,17.9,18.0,18.1,18.0,17.9,17.9,17.8,17.8,17.8,17.8])
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+import { API_PREFIX, type HealthResponse, type MeResponse } from '@thuis/shared';
+
+async function haal<T>(pad: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`${API_PREFIX}${pad}`, { signal, headers: { Accept: 'application/json' } });
+  if (res.status === 403) throw new Error('Je hebt geen toegang tot deze app.');
+  if (!res.ok) throw new Error(`De server antwoordde met status ${res.status}`);
+  return (await res.json()) as T;
+}
+
+export const fetchHealth = (signal?: AbortSignal) => haal<HealthResponse>('/health', signal);
+
+export const fetchMe = (signal?: AbortSignal) => haal<MeResponse>('/me', signal);
