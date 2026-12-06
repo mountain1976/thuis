@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { voorbeeldOverzicht, type HealthResponse, type MeResponse } from '@thuis/shared';
+import { voorbeeldEnergie, voorbeeldOverzicht, type HealthResponse, type MeResponse } from '@thuis/shared';
 import { App } from './App';
 
 const health: HealthResponse = {
@@ -15,6 +15,7 @@ function stubApi(me: MeResponse | number) {
   const fetchMock = vi.fn(async (url: string) => {
     if (url === '/api/me') return typeof me === 'number' ? new Response('', { status: me }) : Response.json(me);
     if (url === '/api/overzicht') return Response.json(voorbeeldOverzicht(new Date()));
+    if (url === '/api/energie') return Response.json(voorbeeldEnergie(new Date()));
     return Response.json(health);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -57,6 +58,16 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Beheer' })).toBeTruthy();
     expect(window.location.pathname).toBe('/beheer');
     expect(await screen.findByText('Alles in orde')).toBeTruthy();
+  });
+
+  it('opent Energie met de huisillustratie', async () => {
+    const fetchMock = stubApi({ email: 'beheerder@example.com', rol: 'beheerder', accessCheck: true });
+    render(<App />);
+    const menu = await screen.findByRole('navigation', { name: 'Hoofdmenu' });
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/energie');
+    fireEvent.click(within(menu).getByRole('link', { name: 'Energie' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Energie' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Waar gaat je stroom nu heen' })).toBeTruthy();
   });
 
   it('toont een gast alleen de kijkweergave, zonder menu of systeemstatus', async () => {

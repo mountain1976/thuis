@@ -1,9 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { verdelingZon, voorbeeldOverzicht, type Overzicht } from '@thuis/shared';
+import {
+  bespaardEuro,
+  nettoTeruglevering,
+  verdelingZon,
+  voorbeeldEnergie,
+  voorbeeldOverzicht,
+  type Energie,
+  type Overzicht,
+} from '@thuis/shared';
 import { buildApp } from '../app.js';
+import { voorbeeldBron } from '../bron.js';
 import { loadConfig } from '../config.js';
-import { overzichtRoutes } from './overzicht.js';
+import { schermRoutes } from './schermen.js';
 
 let app: FastifyInstance | undefined;
 
@@ -12,9 +21,13 @@ afterEach(async () => {
   app = undefined;
 });
 
+async function lokaleApp(bron = voorbeeldBron) {
+  return buildApp({ config: loadConfig({ CF_ACCESS_ENABLED: 'false' }), logger: false, bron });
+}
+
 describe('GET /api/overzicht', () => {
   it('geeft standaard de voorbeelddata uit het ontwerp', async () => {
-    app = await buildApp({ config: loadConfig({ CF_ACCESS_ENABLED: 'false' }), logger: false });
+    app = await lokaleApp();
     const res = await app.inject({ method: 'GET', url: '/api/overzicht' });
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
@@ -26,24 +39,36 @@ describe('GET /api/overzicht', () => {
   });
 
   it('gebruikt een andere bron als die is meegegeven', async () => {
-    const live: Overzicht = { ...voorbeeldOverzicht(new Date()), bron: 'live' };
-    app = await buildApp({
-      config: loadConfig({ CF_ACCESS_ENABLED: 'false' }),
-      logger: false,
-      overzichtBron: { overzicht: async () => live },
+    app = await lokaleApp({
+      ...voorbeeldBron,
+      overzicht: async () => ({ ...voorbeeldOverzicht(new Date()), bron: 'live' }),
     });
     const res = await app.inject({ method: 'GET', url: '/api/overzicht' });
     expect(res.json<Overzicht>().bron).toBe('live');
   });
+});
 
-  it('weigert een gast (geen historie of logboek)', async () => {
+describe('GET /api/energie', () => {
+  it('geeft de voorbeelddata uit het ontwerp', async () => {
+    app = await lokaleApp();
+    const res = await app.inject({ method: 'GET', url: '/api/energie' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<Energie>();
+    expect(body.vandaag.opgewektKwh).toBe(14.2);
+    expect(body.perUur).toHaveLength(16);
+    expect(body.perMaand.maanden).toHaveLength(12);
+  });
+});
+
+describe('rechten', () => {
+  it.each(['/overzicht', '/energie'])('weigert een gast op %s (geen historie of logboek)', async (url) => {
     app = Fastify();
     app.decorateRequest('rol', null);
     app.addHook('onRequest', async (request) => {
       request.rol = 'gast';
     });
-    await app.register(overzichtRoutes, { bron: { overzicht: async (nu) => voorbeeldOverzicht(nu) } });
-    const res = await app.inject({ method: 'GET', url: '/overzicht' });
+    await app.register(schermRoutes, { bron: voorbeeldBron });
+    const res = await app.inject({ method: 'GET', url });
     expect(res.statusCode).toBe(403);
   });
 });
@@ -67,5 +92,16 @@ describe('verdelingZon', () => {
 
   it('geeft null zonder zon', () => {
     expect(verdelingZon({ zonW: 0, huisW: 400, aircoW: null, terugleveringW: 0, afnameW: 400 })).toBeNull();
+  });
+});
+
+describe('besparing en teruglevering', () => {
+  it('rekent bespaard zoals in het ontwerp: 6,6 × voordeel + 1,6 × standaard = € 2,03', () => {
+    expect(bespaardEuro(voorbeeldEnergie(new Date()).vandaag.zelfVerbruiktKwh)).toBeCloseTo(2.03, 2);
+  });
+
+  it('netto teruglevering daalt na het einde van de saldering', () => {
+    expect(nettoTeruglevering(new Date('2026-06-01T12:00:00Z'))).toBeCloseTo(0.01, 3);
+    expect(nettoTeruglevering(new Date('2027-06-01T12:00:00Z'))).toBeCloseTo(0.02955, 5);
   });
 });

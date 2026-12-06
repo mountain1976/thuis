@@ -1,11 +1,12 @@
 import Fastify, { type FastifyInstance } from 'fastify';
-import { API_PREFIX, voorbeeldOverzicht } from '@thuis/shared';
+import { API_PREFIX } from '@thuis/shared';
+import { voorbeeldBron, type GegevensBron } from './bron.js';
 import type { AppConfig } from './config.js';
 import { createAccessVerifier, registerAccessGuard, type AccessVerifier } from './auth/cfAccess.js';
 import { registerRolGuard } from './auth/rollen.js';
 import { healthRoutes } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
-import { overzichtRoutes, type OverzichtBron } from './routes/overzicht.js';
+import { schermRoutes } from './routes/schermen.js';
 import { registerWeb } from './web.js';
 
 export interface BuildAppOptions {
@@ -13,17 +14,15 @@ export interface BuildAppOptions {
   logger?: boolean;
   /** Alleen voor tests: eigen verifier in plaats van de Cloudflare-sleutels. */
   accessVerifier?: AccessVerifier;
-  /** Bron voor het Overzicht; standaard de voorbeelddata uit het ontwerp. */
-  overzichtBron?: OverzichtBron;
+  /** Bron voor de schermen; standaard de voorbeelddata uit het ontwerp. */
+  bron?: GegevensBron;
 }
-
-const voorbeeldBron: OverzichtBron = { overzicht: async (nu) => voorbeeldOverzicht(nu) };
 
 export async function buildApp({
   config,
   logger = true,
   accessVerifier,
-  overzichtBron,
+  bron,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: logger ? { level: config.logLevel } : false,
@@ -54,7 +53,7 @@ export async function buildApp({
         // Daarna de rol uit de eigen gebruikerslijst (beheerder of gast).
         registerRolGuard(protectedApi, { accessCheck, beheerders: config.beheerders });
         await protectedApi.register(meRoutes, { accessCheck });
-        await protectedApi.register(overzichtRoutes, { bron: overzichtBron ?? voorbeeldBron });
+        await protectedApi.register(schermRoutes, { bron: bron ?? voorbeeldBron });
       });
     },
     { prefix: API_PREFIX },
