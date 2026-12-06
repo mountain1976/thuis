@@ -63,9 +63,20 @@ Cloudflare Access staat vóór de hele hostname. Daarnaast controleert de API ze
 | --- | --- | --- | --- |
 | GET | `/api/health` | open | Status, versie, uptime, of de toegangscontrole aanstaat |
 | GET | `/api/me` | Access-token + rol | E-mailadres en rol van de ingelogde gebruiker |
-| GET | `/api/overzicht` | beheerder | Overzicht: weer, kamers, stroom nu, vandaag, klimaat, zon per uur, panelen, logboek. Nu voorbeelddata (`bron: voorbeeld`) |
-| GET | `/api/energie` | beheerder | Energie: stromen nu per airco, vandaag, per uur, waar de zon heen ging, per maand, per paneel. Nu voorbeelddata |
-| GET | `/api/klimaat` | beheerder | Klimaat: airco’s (stand, doel, waarom, overrulen) en de regels van de zonnesturing. Nu voorbeelddata |
+| GET | `/api/overzicht` | beheerder | Overzicht: weer, kamers, stroom nu, vandaag, klimaat, zon per uur, panelen, logboek. |
+| GET | `/api/energie` | beheerder | Energie: stromen nu per airco, vandaag, per uur, waar de zon heen ging, per maand, per paneel |
+| GET | `/api/klimaat` | beheerder | Klimaat: airco’s (stand, doel, waarom, overrulen) en de regels van de zonnesturing |
+| GET | `/api/koppeling` | beheerder | Status van de koppeling met Home Assistant en welke entiteit waarvoor gebruikt wordt |
+
+## Home Assistant
+
+Met `HA_URL` en `HA_TOKEN` in `/opt/thuis/.env` halen `/api/overzicht`, `/api/energie` en
+`/api/klimaat` hun gegevens live uit Home Assistant (`apps/api/src/ha/`); zonder die regels tonen
+ze voorbeelddata (`bron: "voorbeeld"`). De koppeling is **alleen lezen**: één WebSocket met
+`get_states`, recorder-statistieken (per 5 minuten, uur en maand) en `weather.get_forecasts`.
+De entiteiten worden gezocht (Enphase Envoy, DSMR, Netatmo, weer) en zijn te overschrijven met
+`HA_ENTITEITEN` en `HA_PANELEN`. Kosten en besparing per uur met de Eneco-tijdvakken.
+Is Home Assistant onbereikbaar, dan antwoorden de schermroutes met 503 en een Nederlandse melding.
 
 ## Deploy
 
@@ -81,7 +92,5 @@ uit staat. Alleen de container en images `thuis-app` worden aangeraakt, niet `cl
 
 ## Nog niet gebouwd
 
-- Koppeling met Home Assistant
-- Overzicht, Energie en Klimaat staan er met voorbeelddata; live data uit Home Assistant volgt
 - Gebruikerstabel, gastuitnodigingen, auditlog
 - Meldingen en de regelaar (schaduwmodus)

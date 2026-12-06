@@ -92,5 +92,6 @@ docker compose up --build   # container thuis-app, leest .env
    1-1-2027 geldt geen saldering meer.
 7. **Bouwvolgorde** volgens `docs/design/README.md`. Deployen gaat alleen via de workflow
    `Deploy` (merge naar `main`; zie `infra/README.md`). Nog niet doen zonder overleg:
-   de Home Assistant-koppeling, het aansturen van apparaten en de zonnesturing (start altijd in
-   schaduwmodus: rekenen en loggen, niets bedienen).
+   het aansturen van apparaten (Hue, Atag, Daikin) en de zonnesturing buiten schaduwmodus.
+   De Home Assistant-koppeling is alleen-lezen (`apps/api/src/ha/client.ts`): voeg daar
+   geen service-aanroepen toe die iets schakelen.
