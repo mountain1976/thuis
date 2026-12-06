@@ -11,8 +11,9 @@ services:
       # Binnen de container altijd poort 3000; de buitenkant regel je met HOST_PORT.
       PORT: "3000"
     ports:
-      # Standaard alleen op localhost: de Cloudflare Tunnel is de enige ingang.
-      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-3000}:3000"
+      # Standaard alleen op localhost; op CT 101 zet .env HOST_BIND=192.168.1.212
+      # en HOST_PORT=8080 (daar wijst de tunnelroute naar).
+      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-8080}:3000"
     read_only: true
     tmpfs:
       - /tmp
