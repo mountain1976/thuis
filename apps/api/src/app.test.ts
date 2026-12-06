@@ -13,7 +13,7 @@ afterEach(async () => {
 
 describe('GET /api/health', () => {
   it('geeft status ok met versie en uptime', async () => {
-    app = await buildApp({ config: loadConfig({ APP_VERSION: '1.2.3' }), logger: false });
+    app = await buildApp({ config: loadConfig({ APP_VERSION: '1.2.3', CF_ACCESS_ENABLED: 'false' }), logger: false });
 
     const res = await app.inject({ method: 'GET', url: '/api/health' });
 
@@ -26,7 +26,7 @@ describe('GET /api/health', () => {
   });
 
   it('geeft 404 voor onbekende API-routes', async () => {
-    app = await buildApp({ config: loadConfig({}), logger: false });
+    app = await buildApp({ config: loadConfig({ CF_ACCESS_ENABLED: 'false' }), logger: false });
     const res = await app.inject({ method: 'GET', url: '/api/bestaat-niet' });
     expect(res.statusCode).toBe(404);
   });
@@ -34,12 +34,12 @@ describe('GET /api/health', () => {
 
 describe('loadConfig', () => {
   it('gebruikt standaardwaarden', () => {
-    const config = loadConfig({});
+    const config = loadConfig({ CF_ACCESS_ENABLED: 'false' });
     expect(config.port).toBe(3000);
     expect(config.host).toBe('0.0.0.0');
   });
 
   it('weigert een ongeldige poort', () => {
-    expect(() => loadConfig({ PORT: 'abc' })).toThrow(/PORT/);
+    expect(() => loadConfig({ PORT: 'abc', CF_ACCESS_ENABLED: 'false' })).toThrow(/PORT/);
   });
 });

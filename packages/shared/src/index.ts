@@ -20,3 +20,9 @@ export interface ApiError {
   error: string;
   message: string;
 }
+
+export interface MeResponse {
+  /** E-mailadres uit de Cloudflare Access-token; null als de controle uitstaat. */
+  email: string | null;
+  accessCheck: boolean;
+}
