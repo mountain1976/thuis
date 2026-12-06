@@ -63,6 +63,7 @@ Cloudflare Access staat vóór de hele hostname. Daarnaast controleert de API ze
 | --- | --- | --- | --- |
 | GET | `/api/health` | open | Status, versie, uptime, of de toegangscontrole aanstaat |
 | GET | `/api/me` | Access-token + rol | E-mailadres en rol van de ingelogde gebruiker |
+| GET | `/api/overzicht` | beheerder | Overzicht: weer, kamers, stroom nu, vandaag, klimaat, zon per uur, panelen, logboek. Nu voorbeelddata (`bron: voorbeeld`) |
 
 ## Deploy
 
@@ -79,6 +80,6 @@ uit staat. Alleen de container en images `thuis-app` worden aangeraakt, niet `cl
 ## Nog niet gebouwd
 
 - Koppeling met Home Assistant
-- Overzicht en Energie volgens `docs/design/schermen/` (de schermen zijn nu lege plekken in de schil)
+- Energie volgens `docs/design/schermen/`; Overzicht staat er met voorbeelddata
 - Gebruikerstabel, gastuitnodigingen, auditlog
 - Meldingen en de regelaar (schaduwmodus)
