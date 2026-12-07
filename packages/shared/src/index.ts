@@ -46,3 +46,4 @@ export interface MeResponse {
 }
 export * from './voorbeeld/verlichting.js';
 export * from './lucht.js';
+export * from './cv.js';

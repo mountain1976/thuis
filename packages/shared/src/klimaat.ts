@@ -1,6 +1,7 @@
 /** Gegevens voor het scherm Klimaat (telefoon: App-Woonkamer.dc.html). */
 
 import type { DataBron, KamerId } from './overzicht.js';
+import type { CvKetel } from './cv.js';
 import type { Binnenklimaat } from './lucht.js';
 import type { Regelaarinstellingen } from './zonnesturing.js';
 
@@ -41,4 +42,6 @@ export interface Klimaat {
   schaduwmodus: boolean;
   /** Temperatuur, CO2 en luchtvochtigheid per kamer, en buiten (Netatmo, weer). */
   lucht: Binnenklimaat;
+  /** Cv-ketel (Atag ONE), alleen lezen; null = geen thermostaat in HA. */
+  cv: CvKetel | null;
 }

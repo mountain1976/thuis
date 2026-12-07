@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { RECHTEN, type ApiError } from '@thuis/shared';
+import type { AtagEntiteiten } from '../ha/atag.js';
 import type { HaBron, HuisKoppeling, VerwachtingKoppeling } from '../ha/bron.js';
 import { koppelingPerGebied, type GebiedKoppeling } from '../ha/ruimtes.js';
 import type { HaEnergieBronnen } from '../ha/client.js';
@@ -23,6 +24,8 @@ export interface KoppelingStatus {
   ruimtesFout: string | null;
   /** Zonneverwachting (Forecast.Solar): per uur of alleen een totaal. */
   zonVerwachting: VerwachtingKoppeling | null;
+  /** Gevonden Atag-entiteiten (thermostaat, tapwater, waterdruk, branderuren, vlam, storing). */
+  atag: AtagEntiteiten | null;
 }
 
 /**
@@ -35,13 +38,14 @@ export const koppelingRoutes: FastifyPluginAsync<{ ha: HaBron | null; haUrl: str
       return reply.code(403).send({ error: 'Forbidden', message: 'Dit is alleen voor beheerders.' });
     }
     reply.header('Cache-Control', 'no-store');
-    if (!opts.ha) return { bron: 'voorbeeld', haUrl: null, verbonden: false, fout: null, entiteiten: null, energieBronnen: null, huis: null, ruimtes: null, ruimtesFout: null, zonVerwachting: null };
+    if (!opts.ha) return { bron: 'voorbeeld', haUrl: null, verbonden: false, fout: null, entiteiten: null, energieBronnen: null, huis: null, ruimtes: null, ruimtesFout: null, zonVerwachting: null, atag: null };
     try {
-      const [entiteiten, energieBronnen, huis, zonVerwachting] = await Promise.all([
+      const [entiteiten, energieBronnen, huis, zonVerwachting, atag] = await Promise.all([
         opts.ha.entiteiten(),
         opts.ha.energieBronnen(),
         opts.ha.huisKoppeling(),
         opts.ha.verwachtingKoppeling(new Date()),
+        opts.ha.atag(new Date()),
       ]);
       let ruimtes: GebiedKoppeling[] | null = null;
       let ruimtesFout: string | null = null;
@@ -50,9 +54,9 @@ export const koppelingRoutes: FastifyPluginAsync<{ ha: HaBron | null; haUrl: str
       } catch (err) {
         ruimtesFout = (err as Error).message;
       }
-      return { bron: 'live', haUrl: opts.haUrl, verbonden: true, fout: null, entiteiten, energieBronnen, huis, ruimtes, ruimtesFout, zonVerwachting };
+      return { bron: 'live', haUrl: opts.haUrl, verbonden: true, fout: null, entiteiten, energieBronnen, huis, ruimtes, ruimtesFout, zonVerwachting, atag };
     } catch (err) {
-      return { bron: 'live', haUrl: opts.haUrl, verbonden: false, fout: (err as Error).message, entiteiten: null, energieBronnen: null, huis: null, ruimtes: null, ruimtesFout: null, zonVerwachting: null };
+      return { bron: 'live', haUrl: opts.haUrl, verbonden: false, fout: (err as Error).message, entiteiten: null, energieBronnen: null, huis: null, ruimtes: null, ruimtesFout: null, zonVerwachting: null, atag: null };
     }
   });
 };

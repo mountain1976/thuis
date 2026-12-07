@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import type { AircoDetail, AircoModus, Klimaat as KlimaatData, Regelaarinstellingen } from '@thuis/shared';
 import { formatGraden, formatKlok, formatKw, formatWatt } from '../format';
 import { Terug } from '../onderdelen/Iconen';
+import { CvKetel } from '../onderdelen/CvKetel';
 import { Binnenlucht } from '../onderdelen/Lucht';
 import type { Laadstatus } from '../usePeriodiek';
 import { NOG_NIET_BEDIENEN } from './Overzicht';
@@ -57,6 +58,7 @@ export function Klimaat({ status, ga }: { status: Laadstatus<KlimaatData>; ga: (
       {status.kind === 'laden' && <p className="zacht">Klimaat ophalen…</p>}
 
       {data && <Binnenlucht lucht={data.lucht} />}
+      {data?.cv && <CvKetel cv={data.cv} />}
 
       {data && data.aircos.length === 0 && <GeenAirco data={data} />}
       {data && data.aircos.length > 0 && (

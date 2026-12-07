@@ -129,6 +129,18 @@ Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent 
 - **Uitzondering op de kleurregels, bewust:** de CO2-schaal gebruikt geel, oranje en rood (tokens `--lucht-*`). Dat is alleen in de CO2-balk en de grafiek, met andere tinten dan zon-amber en verwarmen-oranje, en altijd met label.
 - **Geen meting = "geen meting",** nooit 0.
 
+## Cv-ketel (Atag ONE, alleen lezen)
+
+- **Op Klimaat** onder de binnenlucht staat een kaart met:
+  - kamertemperatuur en ingestelde temperatuur (van de climate-entiteit);
+  - of de ketel nu verwarmt (`hvac_action`; oranje = verwarmen, met ▲) en sinds wanneer, of wanneer hij laatst verwarmde;
+  - hoe lang hij vandaag verwarmd heeft;
+  - warm tapwater (water_heater), waterdruk met label, vlam en branderuren.
+- **Tijden** komen uit de HA-geschiedenis van de thermostaat (`history/history_during_period`, alleen lezen) vanaf 00:00 NL.
+- **Entiteiten:** alles van het apparaat van de thermostaat, of van platform `atag`; zonder registers alles met "atag" in de naam. `/api/koppeling` → `atag` toont welke gevonden zijn.
+- **Waterdruk:** onder 1,0 bar "Te laag – bijvullen", 1,0–2,5 bar "Goed", daarboven "Hoog". De waterdruk van het tapwater telt niet mee.
+- **Storingen:** de Atag-integratie van HA heeft geen storingssensor. Zonder die sensor staat er "De Atag-koppeling meldt geen storingen" (we beweren dus niet dat er geen storing is).
+
 ## Bouwvolgorde
 
 1. Skelet (monorepo, health-check, CI).
