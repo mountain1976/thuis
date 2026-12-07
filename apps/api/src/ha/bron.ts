@@ -13,6 +13,7 @@ import {
   type Overzicht,
   type StroomNu,
   type Verdieping,
+  type Verlichting,
   type Weer,
 } from '@thuis/shared';
 import type { GegevensBron } from '../bron.js';
@@ -20,6 +21,7 @@ import type { RegelaarMeting } from '../regelaar/regelaar.js';
 import { energiePerUur, getal, reeks, urenVoorGrafiek, vandaagUitUren, watt, type UurEnergie } from './berekening.js';
 import type { HaEnergieBronnen, HaLezer, HaRegisters, HaState, HaStatistiekPunt, HaVerwachtingDag } from './client.js';
 import { verdiepingVan, type HuisConfig } from '../huis.js';
+import { apparatenPerGebied } from './ruimtes.js';
 import { paneelNamen, zoekEntiteiten, type Entiteiten } from './entiteiten.js';
 import { beginJaar, middernacht, nlDelen, puntStart } from './tijd.js';
 import { weerToestand } from './weer.js';
@@ -155,6 +157,17 @@ export class HaBron implements GegevensBron {
       else uit.zonderVerdieping.push(lamp);
     }
     return uit;
+  }
+
+  /** Ruimtes met hun apparaten (lampen, stekkers, schakelaars, scènes), alleen lezen. */
+  async verlichting(nu: Date): Promise<Verlichting> {
+    const lezer = this.opties.lezer;
+    if (!lezer.registers) throw new Error('de gebieden van Home Assistant zijn niet beschikbaar');
+    const [states, reg] = await Promise.all([
+      this.haalStates(nu.getTime()),
+      this.registers.haal(nu.getTime(), () => lezer.registers!()),
+    ]);
+    return { bron: 'live', tijd: nu.toISOString(), ruimtes: apparatenPerGebied(states, reg, this.opties.huis) };
   }
 
   /** Stand voor de huisillustratie: licht per verdieping en de airco-balken. Alleen lezen. */

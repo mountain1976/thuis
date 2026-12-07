@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { RECHTEN, type ApiError } from '@thuis/shared';
 import type { HaBron, HuisKoppeling } from '../ha/bron.js';
+import { koppelingPerGebied, type GebiedKoppeling } from '../ha/ruimtes.js';
 import type { HaEnergieBronnen } from '../ha/client.js';
 import type { Entiteiten } from '../ha/entiteiten.js';
 
@@ -17,6 +18,9 @@ export interface KoppelingStatus {
   energieBronnen: (HaEnergieBronnen & { herkomst: string }) | null;
   /** Lampen per verdieping en airco's voor de huisillustratie. */
   huis: HuisKoppeling | null;
+  /** Per HA-gebied de gevonden apparaten, hun soort en wat niet beschikbaar is. */
+  ruimtes: GebiedKoppeling[] | null;
+  ruimtesFout: string | null;
 }
 
 /**
@@ -29,16 +33,23 @@ export const koppelingRoutes: FastifyPluginAsync<{ ha: HaBron | null; haUrl: str
       return reply.code(403).send({ error: 'Forbidden', message: 'Dit is alleen voor beheerders.' });
     }
     reply.header('Cache-Control', 'no-store');
-    if (!opts.ha) return { bron: 'voorbeeld', haUrl: null, verbonden: false, fout: null, entiteiten: null, energieBronnen: null, huis: null };
+    if (!opts.ha) return { bron: 'voorbeeld', haUrl: null, verbonden: false, fout: null, entiteiten: null, energieBronnen: null, huis: null, ruimtes: null, ruimtesFout: null };
     try {
       const [entiteiten, energieBronnen, huis] = await Promise.all([
         opts.ha.entiteiten(),
         opts.ha.energieBronnen(),
         opts.ha.huisKoppeling(),
       ]);
-      return { bron: 'live', haUrl: opts.haUrl, verbonden: true, fout: null, entiteiten, energieBronnen, huis };
+      let ruimtes: GebiedKoppeling[] | null = null;
+      let ruimtesFout: string | null = null;
+      try {
+        ruimtes = koppelingPerGebied((await opts.ha.verlichting(new Date())).ruimtes);
+      } catch (err) {
+        ruimtesFout = (err as Error).message;
+      }
+      return { bron: 'live', haUrl: opts.haUrl, verbonden: true, fout: null, entiteiten, energieBronnen, huis, ruimtes, ruimtesFout };
     } catch (err) {
-      return { bron: 'live', haUrl: opts.haUrl, verbonden: false, fout: (err as Error).message, entiteiten: null, energieBronnen: null, huis: null };
+      return { bron: 'live', haUrl: opts.haUrl, verbonden: false, fout: (err as Error).message, entiteiten: null, energieBronnen: null, huis: null, ruimtes: null, ruimtesFout: null };
     }
   });
 };

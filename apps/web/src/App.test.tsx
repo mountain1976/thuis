@@ -37,7 +37,7 @@ describe('App', () => {
     render(<App />);
     const menu = await screen.findByRole('navigation', { name: 'Hoofdmenu' });
     const items = within(menu).getAllByRole('link').map((a) => a.textContent);
-    expect(items).toEqual(['Overzicht', 'Energie', 'Klimaat', 'Zonnesturing', 'Verlichting · fase 2', 'Logboek', 'Beheer']);
+    expect(items).toEqual(['Overzicht', 'Energie', 'Klimaat', 'Zonnesturing', 'Verlichting', 'Logboek', 'Beheer']);
     const tabs = within(screen.getByRole('navigation', { name: 'Tabs' })).getAllByRole('link');
     expect(tabs.map((a) => a.textContent)).toEqual(['Overzicht', 'Energie', 'Klimaat', 'Beheer']);
     expect(screen.getByRole('heading', { level: 1, name: /^Goede(nacht|morgen|middag|navond)$/ })).toBeTruthy();

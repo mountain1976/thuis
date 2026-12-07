@@ -37,6 +37,7 @@ Het volledige design doc (twee tabbladen: ontwerp en programma-opzet) staat in C
   - **Airco-balken:** de balk boven het raam beneden is de airco woonkamer, de balk boven het slaapkamerraam de airco slaapkamer. Oranje = verwarmen, blauw = koelen, uit of geen airco = geen balk. Bepaald uit `hvac_action` (heating/cooling) van de climate-entiteit, met `hvac_mode` (heat/cool) als terugval. De climate-entiteit per kamer staat in `huis.json` (`aircos`); zolang daar `null` staat (de Daikins zijn er nog niet), is er geen balk.
   - **Beweging:** ramen lichten zacht op; bij `prefers-reduced-motion` zonder overgang.
   - **Gasten zien geen brandende ramen en geen lampen:** verlichting verraadt of er iemand thuis is.
+- **Verlichting (scherm, alleen beheerders):** er is geen ontwerp voor dit scherm; het volgt de kaartstijl van Klimaat en Beheer. Per verdieping (Beneden, Boven, Zolder, Overige ruimtes) een kaart per HA-gebied met lampen, slimme stekkers, schakelaars, overige apparaten (ventilator, rolluik) en scènes. Per apparaat de stand (Aan, Uit, Niet beschikbaar), helderheid en kleurtemperatuur van lampen en het stroomverbruik van stekkers (als er een vermogenssensor op hetzelfde apparaat zit). Aan/uit is neutraal (donker/grijs): amber blijft voor de zon. Instellingen van apparaten (entity_category), verborgen en uitgeschakelde entiteiten tellen niet mee. Een stekker is een `switch` met device_class `outlet` of "stekker/plug" in de naam.
 
 ## Huidige installatie (6 december 2026)
 

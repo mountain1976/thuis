@@ -1,10 +1,12 @@
 import {
   voorbeeldEnergie,
   voorbeeldKlimaat,
+  voorbeeldVerlichting,
   voorbeeldOverzicht,
   type Energie,
   type Klimaat,
   type LogRegel,
+  type Verlichting,
   type Overzicht,
 } from '@thuis/shared';
 
@@ -18,6 +20,8 @@ export interface GegevensBron {
   klimaat(nu: Date): Promise<Klimaat>;
   /** Logboek, nieuwste eerst. */
   logboek(nu: Date): Promise<LogRegel[]>;
+  /** Ruimtes en apparaten (alleen beheerders: verraadt aanwezigheid). */
+  verlichting(nu: Date): Promise<Verlichting>;
 }
 
 export const voorbeeldBron: GegevensBron = {
@@ -25,4 +29,5 @@ export const voorbeeldBron: GegevensBron = {
   energie: async (nu) => voorbeeldEnergie(nu),
   klimaat: async (nu) => voorbeeldKlimaat(nu),
   logboek: async (nu) => voorbeeldOverzicht(nu).logboek,
+  verlichting: async (nu) => voorbeeldVerlichting(nu),
 };
