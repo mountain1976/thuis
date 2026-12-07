@@ -27,6 +27,15 @@ Het volledige design doc (twee tabbladen: ontwerp en programma-opzet) staat in C
 - **Telefoon:** knoppen minimaal 44 px; de website werkt ook op telefoonbreedte.
 - **Beweging:** de energiestromen in de huisillustratie zijn geanimeerd; respecteer `prefers-reduced-motion`.
 - **Huisillustratie:** isometrisch, 8 panelen op het schuine dak (rijen van 5, 1 en 2) en 2 op de platte carport aan de zijkant; netaansluiting als kabel in de grond, geen mast.
+- **Huisillustratie: ramen en airco-balken** (alleen weergave, uit Home Assistant; de app schakelt geen lampen of airco's):
+  - **Ramen:** een raam licht warm op als er op die verdieping minstens één lamp aan is, anders donker glas.
+    - Beneden: de ramen beneden (groot raam voorgevel, raam rechts, glas in de deur), bij een lamp aan in een gebied van de benedenverdieping (woonkamer, keuken enz.).
+    - Boven: de ramen boven (slaapkamerraam, raam rechts boven, onderste ruit in de zijgevel), bij een lamp aan in de slaapkamer of de hal.
+    - Zolder: de driehoek in de kopgevel (en de ruit in de puntgevel), bij een lamp aan op zolder.
+    - Lampen horen bij een verdieping via hun **HA-gebied** (van de lamp, anders van het apparaat). Welke gebieden bij welke verdieping horen staat in `apps/api/huis.json` (of het bestand in `HUIS_CONFIG`); een gebied toevoegen kan zonder codewijziging. `/api/koppeling` toont welke lampen per verdieping gevonden zijn en welke nergens bij horen.
+  - **Airco-balken:** de balk boven het raam beneden is de airco woonkamer, de balk boven het slaapkamerraam de airco slaapkamer. Oranje = verwarmen, blauw = koelen, uit of geen airco = geen balk. Bepaald uit `hvac_action` (heating/cooling) van de climate-entiteit, met `hvac_mode` (heat/cool) als terugval. De climate-entiteit per kamer staat in `huis.json` (`aircos`); zolang daar `null` staat (de Daikins zijn er nog niet), is er geen balk.
+  - **Beweging:** ramen lichten zacht op; bij `prefers-reduced-motion` zonder overgang.
+  - **Gasten zien geen brandende ramen en geen lampen:** verlichting verraadt of er iemand thuis is.
 
 ## Huidige installatie (6 december 2026)
 
@@ -55,9 +64,10 @@ Gekoppeld in Home Assistant: DSMR (P1-kabel), Enphase Envoy (10 micro-omvormers,
 | Rol | Mag zien | Mag bedienen | Inloggen |
 | --- | --- | --- | --- |
 | Beheerder (2) | Alles | Alles, inclusief regels en gebruikersbeheer | Google met tweestapsverificatie |
-| Gast | Live energie, kamertemperaturen, standen van airco, cv en lampen | Niets | Eenmalige code per e-mail, toegang verloopt |
+| Gast | Live energie, kamertemperaturen, standen van airco en cv | Niets | Eenmalige code per e-mail, toegang verloopt |
 
-Gasten zien geen aanwezigheid, historie, logboek of systeemstatus.
+Gasten zien geen aanwezigheid, historie, logboek of systeemstatus, en ook geen verlichting
+(geen lampen, geen brandende ramen): dat verraadt of er iemand thuis is.
 
 ## Energie en tarieven (Eneco VoordeelMomenten, vast)
 

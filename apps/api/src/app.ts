@@ -50,7 +50,7 @@ export async function buildApp({
   let schermBron: GegevensBron = bron ?? voorbeeldBron;
   if (!bron && config.ha) {
     const client = new HaWebSocketClient(config.ha.url, config.ha.token, app.log);
-    ha = new HaBron({ lezer: client, overschrijvingen: config.ha.overschrijvingen, log: app.log });
+    ha = new HaBron({ lezer: client, overschrijvingen: config.ha.overschrijvingen, huis: config.huis, log: app.log });
     app.addHook('onClose', async () => client.close());
     app.log.info({ haUrl: config.ha.url }, 'Gegevens live uit Home Assistant (alleen lezen)');
 

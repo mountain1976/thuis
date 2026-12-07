@@ -26,3 +26,12 @@ describe('Gast', () => {
     expect(screen.queryByText(/Logboek|Systeem|aanwezig/i)).toBeNull();
   });
 });
+
+describe('Gast en verlichting', () => {
+  it('toont geen huisillustratie en dus geen brandende ramen', () => {
+    const { container } = render(
+      <Gast status={{ kind: 'ok', data: { zonW: 0, opgewektVandaagKwh: 0, geldigTot: null, ruimtes: [] } }} />,
+    );
+    expect(container.querySelector('.huis, .raam-licht')).toBeNull();
+  });
+});

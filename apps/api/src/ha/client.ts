@@ -2,7 +2,8 @@
  * Alleen-lezen-verbinding met Home Assistant via de WebSocket-API.
  *
  * Deze client kan bewust GEEN apparaten bedienen: hij kent alleen get_states,
- * recorder-statistieken, de energie-instellingen (energy/get_prefs) en de weersverwachting
+ * recorder-statistieken, de energie-instellingen (energy/get_prefs), de registers van gebieden,
+ * apparaten en entiteiten (alleen lijsten) en de weersverwachting
  * (weather.get_forecasts, die niets schakelt).
  * Bedienen (Hue, Atag, Daikin) komt pas met uitdrukkelijk akkoord, in een eigen module.
  */
@@ -69,6 +70,26 @@ export function energieBronnenUitPrefs(prefs: unknown): HaEnergieBronnen {
   return uit;
 }
 
+/** Gebied, apparaat en entiteit uit de registers van HA (alleen de velden die we gebruiken). */
+export interface HaGebied {
+  area_id: string;
+  name: string;
+}
+export interface HaApparaat {
+  id: string;
+  area_id?: string | null;
+}
+export interface HaEntiteitRegel {
+  entity_id: string;
+  area_id?: string | null;
+  device_id?: string | null;
+}
+export interface HaRegisters {
+  gebieden: HaGebied[];
+  apparaten: HaApparaat[];
+  entiteiten: HaEntiteitRegel[];
+}
+
 /** Wat de rest van de app van Home Assistant nodig heeft (ook te vervangen in tests). */
 export interface HaLezer {
   states(): Promise<HaState[]>;
@@ -76,6 +97,8 @@ export interface HaLezer {
   weersverwachting(entityId: string): Promise<HaVerwachtingDag[]>;
   /** Bronnen uit het Energie-dashboard; ontbreekt in oudere tests/fakes. */
   energieBronnen?(): Promise<HaEnergieBronnen>;
+  /** Gebieden/apparaten/entiteiten, om lampen aan een verdieping te koppelen. */
+  registers?(): Promise<HaRegisters>;
 }
 
 export class HaFout extends Error {}
@@ -128,6 +151,20 @@ export class HaWebSocketClient implements HaLezer {
   /** Energie-instellingen van HA (alleen lezen): welke statistieken het Energie-dashboard gebruikt. */
   async energieBronnen(): Promise<HaEnergieBronnen> {
     return energieBronnenUitPrefs(await this.vraag({ type: 'energy/get_prefs' }));
+  }
+
+  /** Gebieden, apparaten en entiteiten uit de registers van HA (alleen lezen). */
+  async registers(): Promise<HaRegisters> {
+    const [gebieden, apparaten, entiteiten] = await Promise.all([
+      this.vraag({ type: 'config/area_registry/list' }),
+      this.vraag({ type: 'config/device_registry/list' }),
+      this.vraag({ type: 'config/entity_registry/list' }),
+    ]);
+    return {
+      gebieden: gebieden as HaGebied[],
+      apparaten: apparaten as HaApparaat[],
+      entiteiten: entiteiten as HaEntiteitRegel[],
+    };
   }
 
   async weersverwachting(entityId: string): Promise<HaVerwachtingDag[]> {

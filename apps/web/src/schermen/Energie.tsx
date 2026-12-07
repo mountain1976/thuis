@@ -103,7 +103,7 @@ function EnergieWebsite({ nu, data }: { nu: Date; data: EnergieData }) {
             <h2>Waar gaat je stroom nu heen</h2>
             <span className="heel-klein nacht-zacht">{data.bron === 'live' ? 'live · lokaal' : 'voorbeeldwaarden'}</span>
           </div>
-          <HuisIllustratie stroom={data.stroom} aircos={data.aircos} />
+          <HuisIllustratie stroom={data.stroom} aircos={data.aircos} huis={data.huis} />
           <div className="nacht-regel klein">
             {data.gasM3PerUur !== null && (
               <span>Gas nu {data.gasM3PerUur.toLocaleString('nl-NL', { minimumFractionDigits: 2 })} m³/u</span>
@@ -360,7 +360,7 @@ function EnergieTelefoon({ data }: { data: EnergieData }) {
           <span className="nacht-titel">Stroom nu</span>
           <span className="heel-klein nacht-zacht">{data.bron === 'live' ? 'live · lokaal' : 'voorbeeldwaarden'}</span>
         </div>
-        <HuisIllustratie stroom={stroom} aircos={data.aircos} compact />
+        <HuisIllustratie stroom={stroom} aircos={data.aircos} huis={data.huis} compact />
         <div className="nacht-tegels">
           <NachtTegel klasse="rand-zon" label="Zonnepanelen" waarde={formatKw(stroom.zonW)} />
           <NachtTegel
