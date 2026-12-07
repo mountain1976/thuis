@@ -98,17 +98,25 @@ export function vandaagUitUren(uren: Map<number, UurEnergie>): EnergieVandaag {
 
 /**
  * Uren voor de grafieken: van 00:00 tot en met het huidige uur. Een uur dat HA nog niet
- * heeft samengevat (het lopende uur) heeft 0. Verwachting: nog niet beschikbaar (null).
+ * heeft samengevat (het lopende uur) heeft 0. Met een verwachting (Forecast.Solar) lopen de
+ * uren door tot het laatste uur met verwachte opwek; komende uren hebben dan alleen de
+ * verwachting. Zonder verwachting is die null (niet 0).
  */
-export function urenVoorGrafiek(uren: Map<number, UurEnergie>, huidigUur: number): EnergieUur[] {
+export function urenVoorGrafiek(
+  uren: Map<number, UurEnergie>,
+  huidigUur: number,
+  verwacht: Map<number, number> | null = null,
+): EnergieUur[] {
+  const laatsteZon = verwacht ? Math.max(-1, ...[...verwacht].filter(([, k]) => k > 0).map(([u]) => u)) : -1;
   const uit: EnergieUur[] = [];
-  for (let uur = 0; uur <= huidigUur; uur++) {
+  for (let uur = 0; uur <= Math.max(huidigUur, laatsteZon); uur++) {
     const u = uren.get(uur);
+    const verleden = uur <= huidigUur;
     uit.push({
       uur,
-      opgewektKwh: rond(u?.opwek ?? 0),
-      verbruiktKwh: u ? rond(zelf(u) + u.afname) : 0,
-      verwachtKwh: null,
+      opgewektKwh: verleden ? rond(u?.opwek ?? 0) : null,
+      verbruiktKwh: verleden ? (u ? rond(zelf(u) + u.afname) : 0) : null,
+      verwachtKwh: verwacht ? (verwacht.get(uur) ?? 0) : null,
     });
   }
   return uit;

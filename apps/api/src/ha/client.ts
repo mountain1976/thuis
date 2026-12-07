@@ -2,7 +2,8 @@
  * Alleen-lezen-verbinding met Home Assistant via de WebSocket-API.
  *
  * Deze client kan bewust GEEN apparaten bedienen: hij kent alleen get_states,
- * recorder-statistieken, de energie-instellingen (energy/get_prefs), de registers van gebieden,
+ * recorder-statistieken, de energie-instellingen (energy/get_prefs), de zonneverwachting
+ * (energy/solar_forecast), de registers van gebieden,
  * apparaten en entiteiten (alleen lijsten) en de weersverwachting
  * (weather.get_forecasts, die niets schakelt).
  * Bedienen (Hue, Atag, Daikin) komt pas met uitdrukkelijk akkoord, in een eigen module.
@@ -48,6 +49,29 @@ export interface HaEnergieBronnen {
   terug: string[];
 }
 
+/** Verwachte zonne-opwek per uur in Wh, sleutel = begin van het uur (ISO). */
+export type HaZonVerwachting = Record<string, number>;
+
+/**
+ * Telt de verwachting van alle Forecast.Solar-koppelingen uit energy/solar_forecast op.
+ * null = geen verwachting (Forecast.Solar niet gekoppeld aan het energiedashboard).
+ */
+export function zonVerwachtingUitAntwoord(antwoord: unknown): HaZonVerwachting | null {
+  if (!antwoord || typeof antwoord !== 'object') return null;
+  const uit: HaZonVerwachting = {};
+  let gevonden = false;
+  for (const entry of Object.values(antwoord as Record<string, { wh_hours?: unknown }>)) {
+    const uren = entry?.wh_hours;
+    if (!uren || typeof uren !== 'object') continue;
+    for (const [tijd, wh] of Object.entries(uren as Record<string, unknown>)) {
+      if (typeof wh !== 'number' || !Number.isFinite(wh)) continue;
+      gevonden = true;
+      uit[tijd] = (uit[tijd] ?? 0) + wh;
+    }
+  }
+  return gevonden ? uit : null;
+}
+
 /** Haalt de bronnen uit het antwoord van energy/get_prefs (oud en nieuw formaat van "grid"). */
 export function energieBronnenUitPrefs(prefs: unknown): HaEnergieBronnen {
   const uit: HaEnergieBronnen = { zon: [], afname: [], terug: [] };
@@ -85,6 +109,8 @@ export interface HaEntiteitRegel {
   entity_id: string;
   area_id?: string | null;
   device_id?: string | null;
+  /** Integratie, bijv. forecast_solar. */
+  platform?: string | null;
   name?: string | null;
   original_name?: string | null;
   /** config/diagnostic = instelling van een apparaat, geen bedienbaar apparaat. */
@@ -107,6 +133,7 @@ export interface HaLezer {
   energieBronnen?(): Promise<HaEnergieBronnen>;
   /** Gebieden/apparaten/entiteiten, om lampen aan een verdieping te koppelen. */
   registers?(): Promise<HaRegisters>;
+  zonVerwachting?(): Promise<HaZonVerwachting | null>;
 }
 
 export class HaFout extends Error {}
@@ -159,6 +186,11 @@ export class HaWebSocketClient implements HaLezer {
   /** Energie-instellingen van HA (alleen lezen): welke statistieken het Energie-dashboard gebruikt. */
   async energieBronnen(): Promise<HaEnergieBronnen> {
     return energieBronnenUitPrefs(await this.vraag({ type: 'energy/get_prefs' }));
+  }
+
+  /** Zonneverwachting per uur (Forecast.Solar via het energiedashboard), alleen lezen. */
+  async zonVerwachting(): Promise<HaZonVerwachting | null> {
+    return zonVerwachtingUitAntwoord(await this.vraag({ type: 'energy/solar_forecast' }));
   }
 
   /** Gebieden, apparaten en entiteiten uit de registers van HA (alleen lezen). */

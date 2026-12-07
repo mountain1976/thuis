@@ -20,6 +20,8 @@ export interface Entiteiten {
   netTerugEnergie: string[];
   /** Gasmeterstand (m³). */
   gas?: string;
+  /** Verwachte opwek vandaag (Forecast.Solar, kWh), als er geen verwachting per uur is. */
+  zonVerwachtVandaag?: string;
   /** Vermogen per micro-omvormer, in de volgorde Dak 1–8, Plat 1–2 (zie HA_PANELEN). */
   panelen: string[];
   /** Opwek vandaag per micro-omvormer, zelfde volgorde (als HA die heeft). */
@@ -157,6 +159,12 @@ export function zoekEntiteiten(states: HaState[]): Entiteiten {
     netTerugEnergie: lijstOf(
       alle(states, sensor, meter, klasse('energy'), woord(tarief), woord(terugWoord)),
       bestaand(states, P1_TERUGVAL.netTerugEnergie),
+    ),
+    zonVerwachtVandaag: eerste(
+      states,
+      sensor,
+      (x) => !/envoy|inverter|omvormer/i.test(`${x.entity_id} ${String(x.attributes.friendly_name ?? '')}`),
+      of(id(/energy_production_today$/), id(/energieproductie_vandaag$/), naam(/(energy production|energieproductie) (today|vandaag)$/i)),
     ),
     gas: eerste(states, sensor, klasse('gas'), of(id(/gas_meter|gas_consumption/), naam(/gas/i))),
     panelen,

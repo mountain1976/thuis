@@ -105,6 +105,15 @@ Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent 
 9. **Tariefvakken:** bij overschot vóór 17:00 mag de woonkamer 1 °C verder dan het doel. Apparaten die kunnen wachten krijgen het advies om na 22:00 te draaien.
 10. **Vangnet in Home Assistant:** hoort HA 15 minuten niets van de backend, dan zet het de op zon gestarte apparaten uit.
 
+## Zonneverwachting (Forecast.Solar, alleen lezen)
+
+- **Per uur** via `energy/solar_forecast` van Home Assistant: dat werkt als Forecast.Solar in het energiedashboard bij de zonnepanelen als verwachting is gekoppeld. Meerdere dakvlakken worden opgeteld.
+- **Alleen een totaal** (terugval): de sensor "energy production today" / "energieproductie vandaag" van Forecast.Solar (niet die van de Envoy). Dan is er geen verwachting per uur.
+- **Geen verwachting = tekst, nooit 0:** Overzicht toont bij "Verwacht vandaag" de tekst "Verwachting nog niet beschikbaar", en de grafieken tonen geen lichte staafjes.
+- **Grafiek per uur** (Energie en Overzicht): met verwachting loopt die door tot het laatste uur met verwachte zon. Voorbije uren tonen de echte opwek (amber), komende uren de verwachting (lichter amber).
+- **Bewaard naast de werkelijke opbrengst** in SQLite (`zon_uur`: datum, uur, verwacht, werkelijk), hooguit eens per 5 minuten. De verwachting van een uur ligt vast zodra dat uur begonnen is.
+- **Zonnesturing (schaduwmodus):** bij een (virtuele) start noemt het log de verwachting voor de komende 2 uur, bijvoorbeeld "verwachting komende 2 uur 3 kWh" of "verwachting nog niet beschikbaar". Op de beslissing zelf heeft de verwachting nog geen invloed.
+
 ## Bouwvolgorde
 
 1. Skelet (monorepo, health-check, CI).

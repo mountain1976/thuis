@@ -11,6 +11,8 @@ import { koppelingRoutes } from './routes/koppeling.js';
 import { schermRoutes } from './routes/schermen.js';
 import { HaBron } from './ha/bron.js';
 import { HaWebSocketClient } from './ha/client.js';
+import { ZonOpslag } from './ha/verwachting.js';
+import { openOpslag } from './opslag.js';
 import { metRegelaar } from './regelaar/bron.js';
 import { SchaduwRegelaar } from './regelaar/regelaar.js';
 import { registerWeb } from './web.js';
@@ -50,7 +52,16 @@ export async function buildApp({
   let schermBron: GegevensBron = bron ?? voorbeeldBron;
   if (!bron && config.ha) {
     const client = new HaWebSocketClient(config.ha.url, config.ha.token, app.log);
-    ha = new HaBron({ lezer: client, overschrijvingen: config.ha.overschrijvingen, huis: config.huis, log: app.log });
+    // Eigen opslag (SQLite): verwachting naast de werkelijke opbrengst.
+    const db = openOpslag(config.dataDir);
+    app.addHook('onClose', async () => db.close());
+    ha = new HaBron({
+      lezer: client,
+      overschrijvingen: config.ha.overschrijvingen,
+      huis: config.huis,
+      zonOpslag: new ZonOpslag(db),
+      log: app.log,
+    });
     app.addHook('onClose', async () => client.close());
     app.log.info({ haUrl: config.ha.url }, 'Gegevens live uit Home Assistant (alleen lezen)');
 
