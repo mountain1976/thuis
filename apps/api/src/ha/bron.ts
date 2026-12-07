@@ -14,7 +14,7 @@ import {
 import type { GegevensBron } from '../bron.js';
 import type { RegelaarMeting } from '../regelaar/regelaar.js';
 import { energiePerUur, getal, reeks, urenVoorGrafiek, vandaagUitUren, watt, type UurEnergie } from './berekening.js';
-import type { HaLezer, HaState, HaStatistiekPunt, HaVerwachtingDag } from './client.js';
+import type { HaEnergieBronnen, HaLezer, HaState, HaStatistiekPunt, HaVerwachtingDag } from './client.js';
 import { paneelNamen, zoekEntiteiten, type Entiteiten } from './entiteiten.js';
 import { beginJaar, middernacht, nlDelen, puntStart } from './tijd.js';
 import { weerToestand } from './weer.js';
@@ -62,8 +62,41 @@ export class HaBron implements GegevensBron {
   private readonly kamers = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.kamers);
   private readonly maanden = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.maanden);
   private readonly verwachting = new Cache<HaVerwachtingDag[]>(CACHE.verwachting);
+  private readonly prefs = new Cache<HaEnergieBronnen>(CACHE.maanden);
 
   constructor(private readonly opties: HaBronOpties) {}
+
+  /**
+   * Welke statistieken voor zon, afname en teruglevering tellen. Liefst dezelfde als het
+   * Energie-dashboard van HA (energy/get_prefs); anders de gevonden entiteiten.
+   */
+  async energieBronnen(nu: Date = new Date()): Promise<HaEnergieBronnen & { herkomst: 'energie-dashboard' | 'herkend' }> {
+    const e = this.kaart(await this.haalStates(nu.getTime()));
+    const herkend = {
+      zon: e.zonEnergie ? [e.zonEnergie] : [],
+      afname: e.netAfnameEnergie,
+      terug: e.netTerugEnergie,
+    };
+    const o = this.opties.overschrijvingen ?? {};
+    const lezer = this.opties.lezer;
+    if (lezer.energieBronnen) {
+      try {
+        const p = await this.prefs.haal(nu.getTime(), () => lezer.energieBronnen!());
+        if (p.zon.length + p.afname.length + p.terug.length > 0) {
+          // Een overschrijving in HA_ENTITEITEN gaat altijd voor.
+          return {
+            zon: o.zonEnergie ? [o.zonEnergie] : p.zon.length ? p.zon : herkend.zon,
+            afname: o.netAfnameEnergie ?? (p.afname.length ? p.afname : herkend.afname),
+            terug: o.netTerugEnergie ?? (p.terug.length ? p.terug : herkend.terug),
+            herkomst: 'energie-dashboard',
+          };
+        }
+      } catch (err) {
+        this.opties.log?.warn({ err: (err as Error).message }, 'Energie-instellingen van HA ophalen mislukt');
+      }
+    }
+    return { ...herkend, herkomst: 'herkend' };
+  }
 
   /** De gebruikte entiteiten (voor /api/koppeling). */
   async entiteiten(): Promise<Entiteiten> {
@@ -75,7 +108,7 @@ export class HaBron implements GegevensBron {
     const states = await this.haalStates(t);
     const e = this.kaart(states);
     const s = this.zoeker(states);
-    const [uren, weer, kamers] = await Promise.all([this.urenVandaag(nu, e), this.weer(nu, e, s), this.kamerLijst(nu, e, s)]);
+    const [uren, weer, kamers] = await Promise.all([this.urenVandaag(nu), this.weer(nu, e, s), this.kamerLijst(nu, e, s)]);
     const vandaag = vandaagUitUren(uren);
     const huidigUur = nlDelen(nu).uur;
 
@@ -109,12 +142,12 @@ export class HaBron implements GegevensBron {
     const e = this.kaart(states);
     const s = this.zoeker(states);
     const [uren, maanden, panelenVandaag] = await Promise.all([
-      this.urenVandaag(nu, e),
-      this.maandOpbrengst(nu, e),
+      this.urenVandaag(nu),
+      this.maandOpbrengst(nu),
       this.panelenVandaag(e, s),
     ]);
     const vandaag = vandaagUitUren(uren);
-    const zelfTotaal = vandaag.zelfVerbruiktKwh.voordeel + vandaag.zelfVerbruiktKwh.standaard;
+    const zelfTotaal = Math.max(0, vandaag.opgewektKwh - vandaag.teruggeleverdKwh);
 
     return {
       bron: 'live',
@@ -129,7 +162,7 @@ export class HaBron implements GegevensBron {
       zonBestemming: {
         aircoWoonkamerKwh: null,
         aircoSlaapkamerKwh: null,
-        huisKwh: Math.round(zelfTotaal * 10) / 10,
+        huisKwh: Math.round(zelfTotaal * 100) / 100,
         netKwh: vandaag.teruggeleverdKwh,
       },
       perMaand: maanden,
@@ -215,26 +248,25 @@ export class HaBron implements GegevensBron {
     };
   }
 
-  private async urenVandaag(nu: Date, e: Entiteiten): Promise<Map<number, UurEnergie>> {
+  /** Energie per uur van vandaag (00:00 Europe/Amsterdam tot nu), uit de uurstatistieken. */
+  private async urenVandaag(nu: Date): Promise<Map<number, UurEnergie>> {
     const dag = datumNl.format(nu);
-    const ids = [e.zonEnergie, ...e.netAfnameEnergie, ...e.netTerugEnergie].filter((x): x is string => Boolean(x));
-    let cache = await this.vandaag.haal(nu.getTime(), async () => ({
+    const b = await this.energieBronnen(nu);
+    const ids = [...b.zon, ...b.afname, ...b.terug];
+    const laad = async () => ({
       dag,
       stats: await this.opties.lezer.statistieken({
         start: middernacht(nu),
+        eind: nu,
         ids,
-        periode: '5minute',
+        periode: 'hour',
         soorten: ['change'],
       }),
-    }));
+    });
+    let cache = await this.vandaag.haal(nu.getTime(), laad);
     // Na middernacht niet de cijfers van gisteren tonen.
-    if (cache.dag !== dag) {
-      cache = {
-        dag,
-        stats: await this.opties.lezer.statistieken({ start: middernacht(nu), ids, periode: '5minute', soorten: ['change'] }),
-      };
-    }
-    return energiePerUur(cache.stats, { zon: e.zonEnergie, afname: e.netAfnameEnergie, terug: e.netTerugEnergie });
+    if (cache.dag !== dag) cache = await laad();
+    return energiePerUur(cache.stats, b);
   }
 
   private async weer(nu: Date, e: Entiteiten, s: (id?: string) => HaState | undefined): Promise<Weer> {
@@ -333,27 +365,32 @@ export class HaBron implements GegevensBron {
     return kaarten;
   }
 
-  private async maandOpbrengst(nu: Date, e: Entiteiten): Promise<Energie['perMaand']> {
+  private async maandOpbrengst(nu: Date): Promise<Energie['perMaand']> {
     const jaar = nlDelen(nu).jaar;
     const leeg = { jaar, maanden: Array.from({ length: 12 }, (_, i) => ({ maand: i + 1, kwh: null })) };
-    if (!e.zonEnergie) return leeg;
+    const zon = (await this.energieBronnen(nu)).zon;
+    if (zon.length === 0) return leeg;
     let stats: Record<string, HaStatistiekPunt[]>;
     try {
       stats = await this.maanden.haal(nu.getTime(), () =>
-        this.opties.lezer.statistieken({ start: beginJaar(nu), ids: [e.zonEnergie!], periode: 'month', soorten: ['change'] }),
+        this.opties.lezer.statistieken({ start: beginJaar(nu), ids: zon, periode: 'month', soorten: ['change'] }),
       );
     } catch (err) {
       this.opties.log?.warn({ err: (err as Error).message }, 'Opbrengst per maand ophalen mislukt');
       return leeg;
     }
     const perMaand = new Map<number, number>();
-    for (const p of stats[e.zonEnergie] ?? []) {
+    for (const p of zon.flatMap((id) => stats[id] ?? [])) {
       if (p.change == null) continue;
       // Het begin van de maand in UTC kan op de laatste dag van de vorige maand vallen: tel 12 uur op.
       const d = nlDelen(new Date(puntStart(p.start).getTime() + 12 * 3_600_000));
-      if (d.jaar === jaar) perMaand.set(d.maand, Math.round(p.change));
+      if (d.jaar === jaar) perMaand.set(d.maand, (perMaand.get(d.maand) ?? 0) + p.change);
     }
-    return { jaar, maanden: leeg.maanden.map((m) => ({ maand: m.maand, kwh: perMaand.get(m.maand) ?? null })) };
+    return { jaar, maanden: leeg.maanden.map((m) => {
+        const kwh = perMaand.get(m.maand);
+        return { maand: m.maand, kwh: kwh === undefined ? null : Math.round(kwh) };
+      }),
+    };
   }
 
   private async panelenVandaag(e: Entiteiten, s: (id?: string) => HaState | undefined): Promise<Energie['panelenVandaag']> {

@@ -4,9 +4,10 @@ import type { Energie, Overzicht } from '@thuis/shared';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import type { KoppelingStatus } from '../routes/koppeling.js';
-import { energiePerUur, vandaagUitUren, watt } from './berekening.js';
+import { energiePerUur, urenVoorGrafiek, vandaagUitUren, watt } from './berekening.js';
 import { HaBron } from './bron.js';
 import {
+  energieBronnenUitPrefs,
   HaWebSocketClient,
   websocketUrl,
   type HaLezer,
@@ -58,6 +59,7 @@ const uurStart = (uurNl: number) => Date.UTC(2026, 3, 15, uurNl - 2); // zomerti
 
 class NepHa implements HaLezer {
   vragen: HaStatistiekVraag[] = [];
+  energieBronnen?: HaLezer['energieBronnen'];
   constructor(private readonly kapot = false) {}
   async states() {
     if (this.kapot) throw new Error('verbinding geweigerd');
@@ -65,12 +67,11 @@ class NepHa implements HaLezer {
   }
   async statistieken(v: HaStatistiekVraag): Promise<Record<string, HaStatistiekPunt[]>> {
     this.vragen.push(v);
-    if (v.periode === '5minute') {
+    if (v.periode === 'hour' && v.soorten.includes('change')) {
       return {
         'sensor.envoy_122300000000_lifetime_energy_production': [
           { start: uurStart(9), change: 1.0 }, // standaardtarief
-          { start: uurStart(12), change: 2.0 }, // voordeeltarief
-          { start: uurStart(12) + 300_000, change: 1.0 },
+          { start: uurStart(12), change: 3.0 }, // voordeeltarief
         ],
         'sensor.electricity_meter_energy_production_tarif_2': [{ start: uurStart(12), change: 1.5 }],
         'sensor.electricity_meter_energy_consumption_tarif_1': [{ start: uurStart(7), change: 0.4 }],
@@ -211,7 +212,7 @@ describe('berekening', () => {
         terug: [{ start: uurStart(12), change: 1.5 }],
         af: [{ start: uurStart(7), change: 0.4 }],
       },
-      { zon: 'zon', afname: ['af'], terug: ['terug'] },
+      { zon: ['zon'], afname: ['af'], terug: ['terug'] },
     );
     expect(vandaagUitUren(uren)).toEqual({
       opgewektKwh: 4,
@@ -222,6 +223,56 @@ describe('berekening', () => {
       zelfvoorzienendProcent: 86,
       zelfVerbruiktKwh: { voordeel: 1.5, standaard: 1 },
     });
+  });
+
+  it('komt op de cijfers van het Energie-dashboard (ma 7 dec, 18:00)', () => {
+    const dag = Date.parse('2026-12-06T23:00:00Z'); // 00:00 in Nederland
+    const uur = (u: number) => dag + u * 3_600_000;
+    const uren = energiePerUur(
+      {
+        zon: [
+          { start: uur(9), change: 0.42 },
+          { start: uur(11), change: 1.65 },
+          { start: uur(13), change: 2.3 },
+        ],
+        af: [
+          { start: uur(0), change: 2.1 },
+          { start: uur(8), change: 1.1 },
+          { start: uur(17), change: 3.0 },
+        ],
+        terug: [{ start: uur(13), change: 2.3 }],
+      },
+      { zon: ['zon'], afname: ['af'], terug: ['terug'] },
+    );
+    const v = vandaagUitUren(uren);
+    expect([v.opgewektKwh, v.vanNetKwh, v.teruggeleverdKwh, v.verbruiktKwh]).toEqual([4.37, 6.2, 2.3, 8.27]);
+    expect(v.zelfverbruikProcent).toBe(47);
+    expect(v.zelfvoorzienendProcent).toBe(25);
+  });
+
+  it('toont de uurgrafiek van 00:00 tot nu, zonder verwachting', () => {
+    const uren = new Map([[9, { opwek: 0.42, afname: 0.3, terug: 0 }]]);
+    const g = urenVoorGrafiek(uren, 18);
+    expect(g.map((u) => u.uur)).toEqual(Array.from({ length: 19 }, (_, i) => i));
+    expect(g[9]).toEqual({ uur: 9, opgewektKwh: 0.42, verbruiktKwh: 0.72, verwachtKwh: null });
+    expect(g.every((u) => u.verwachtKwh === null)).toBe(true);
+  });
+
+  it('leest de bronnen uit de energie-instellingen van HA', () => {
+    expect(
+      energieBronnenUitPrefs({
+        energy_sources: [
+          {
+            type: 'grid',
+            flow_from: [{ stat_energy_from: 'sensor.af_1' }, { stat_energy_from: 'sensor.af_2' }],
+            flow_to: [{ stat_energy_to: 'sensor.terug_1' }],
+          },
+          { type: 'solar', stat_energy_from: 'sensor.dak_envoy_1_totale_energieproductie' },
+          { type: 'gas', stat_energy_from: 'sensor.gas' },
+        ],
+      }),
+    ).toEqual({ zon: ['sensor.dak_envoy_1_totale_energieproductie'], afname: ['sensor.af_1', 'sensor.af_2'], terug: ['sensor.terug_1'] });
+    expect(energieBronnenUitPrefs(null)).toEqual({ zon: [], afname: [], terug: [] });
   });
 
   it('kent middernacht en 1 januari in Nederlandse tijd', () => {
@@ -247,9 +298,13 @@ describe('HaBron', () => {
     expect(o.panelen.map((p) => p.naam)).toEqual(['Paneel 1', 'Paneel 2', 'Paneel 3']);
     expect(o.zonnesturing.status).toBe('schaduw');
     expect(o.zonPerUur.find((u) => u.uur === 12)?.opgewektKwh).toBe(3);
-    expect(o.zonPerUur.find((u) => u.uur === 15)?.opgewektKwh).toBeNull();
+    // Van 00:00 tot het huidige uur (13:42 NL), geen verwachting.
+    expect(o.zonPerUur.map((u) => u.uur)).toEqual(Array.from({ length: 14 }, (_, i) => i));
+    expect(o.zonPerUur.every((u) => u.verwachtKwh === null)).toBe(true);
     // Vraagt statistieken vanaf middernacht (NL) in kWh.
-    expect(ha.vragen[0]?.start.toISOString()).toBe('2026-04-14T22:00:00.000Z');
+    const energie = ha.vragen.find((v) => v.soorten.includes('change'));
+    expect(energie?.periode).toBe('hour');
+    expect(energie?.start.toISOString()).toBe('2026-04-14T22:00:00.000Z');
   });
 
   it('maakt Energie met opbrengst per maand en per paneel', async () => {
@@ -263,6 +318,37 @@ describe('HaBron', () => {
       { naam: 'Paneel 3', kwh: 1.4 },
     ]);
     expect(e.zonBestemming).toEqual({ aircoWoonkamerKwh: null, aircoSlaapkamerKwh: null, huisKwh: 2.5, netKwh: 1.5 });
+  });
+
+  it('gebruikt de bronnen van het Energie-dashboard en uurstatistieken vanaf 00:00 NL', async () => {
+    const ha = new NepHa();
+    ha.energieBronnen = async () => ({
+      zon: ['sensor.envoy_122300000000_lifetime_energy_production'],
+      afname: ['sensor.electricity_meter_energy_consumption_tarif_1'],
+      terug: ['sensor.electricity_meter_energy_production_tarif_2'],
+    });
+    const bron = new HaBron({ lezer: ha });
+    const winter = new Date('2026-12-07T17:00:00Z'); // 18:00 in Nederland
+    await bron.energie(winter);
+    const vraag = ha.vragen.find((v) => v.soorten.includes('change') && v.periode === 'hour')!;
+    expect(vraag.start.toISOString()).toBe('2026-12-06T23:00:00.000Z');
+    expect(vraag.eind?.toISOString()).toBe('2026-12-07T17:00:00.000Z');
+    expect(vraag.ids).toEqual([
+      'sensor.envoy_122300000000_lifetime_energy_production',
+      'sensor.electricity_meter_energy_consumption_tarif_1',
+      'sensor.electricity_meter_energy_production_tarif_2',
+    ]);
+    expect((await bron.energieBronnen(winter)).herkomst).toBe('energie-dashboard');
+  });
+
+  it('vindt de totale opwek van een Envoy met Nederlandse namen', () => {
+    const e = zoekEntiteiten([
+      s('sensor.dak_envoy_482327036751_huidige_stroomproductie', '0', { device_class: 'power', unit_of_measurement: 'W' }),
+      s('sensor.dak_envoy_482327036751_energieproductie_vandaag', '4.37', { device_class: 'energy', unit_of_measurement: 'kWh' }),
+      s('sensor.dak_envoy_482327036751_totale_energieproductie', '12.3', { device_class: 'energy', unit_of_measurement: 'MWh' }),
+    ]);
+    expect(e.zonVermogen).toBe('sensor.dak_envoy_482327036751_huidige_stroomproductie');
+    expect(e.zonEnergie).toBe('sensor.dak_envoy_482327036751_totale_energieproductie');
   });
 
   it('gebruikt opgegeven panelen in plaats van de gevonden', async () => {
@@ -311,6 +397,7 @@ describe('koppeling in de app', () => {
       verbonden: false,
       fout: null,
       entiteiten: null,
+      energieBronnen: null,
     });
   });
 
