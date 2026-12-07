@@ -6,6 +6,7 @@ import {
   bespaardEuro,
   type Energie,
   type HuisStand,
+  type CvKetel,
   type Kamer,
   type KamerLucht,
   type LuchtUur,
@@ -24,6 +25,7 @@ import type { RegelaarMeting } from '../regelaar/regelaar.js';
 import { energiePerUur, getal, reeks, urenVoorGrafiek, vandaagUitUren, watt, type UurEnergie } from './berekening.js';
 import type {
   HaEnergieBronnen,
+  HaHistorieStand,
   HaLezer,
   HaRegisters,
   HaState,
@@ -34,6 +36,7 @@ import type {
 import { verwachtingVandaag, verwachtKomendeUren, verwachtTotaal, type ZonOpslag } from './verwachting.js';
 import { verdiepingVan, type HuisConfig } from '../huis.js';
 import { apparatenPerGebied } from './ruimtes.js';
+import { cvKetel, verwarmTijden, zoekAtag, type AtagEntiteiten } from './atag.js';
 import { paneelNamen, zoekEntiteiten, type Entiteiten } from './entiteiten.js';
 import { beginJaar, middernacht, nlDelen, puntStart } from './tijd.js';
 import { weerToestand } from './weer.js';
@@ -116,6 +119,7 @@ export class HaBron implements GegevensBron {
   private readonly prefs = new Cache<HaEnergieBronnen>(CACHE.maanden);
   private readonly registers = new Cache<HaRegisters>(CACHE.kamers);
   private readonly lucht = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.kamers);
+  private readonly cvHistorie = new Cache<HaHistorieStand[]>(CACHE.vandaag);
   private readonly zonCache = new Cache<HaZonVerwachting | null>(CACHE.verwachting);
   private zonFout: string | null = null;
   private laatstBewaard = 0;
@@ -384,7 +388,14 @@ export class HaBron implements GegevensBron {
       nuC: getal(s(e[`${id}Temperatuur`])),
       vochtigheidProcent: getal(s(e[`${id}Vocht`])),
     });
-    const [weer, lucht] = await Promise.all([this.weer(nu, e, s), this.luchtKamers(nu, e, s)]);
+    const [weer, lucht, cv] = await Promise.all([
+      this.weer(nu, e, s),
+      this.luchtKamers(nu, e, s),
+      this.cv(nu, s).catch((err: unknown) => {
+        this.opties.log?.warn({ err: (err as Error).message }, 'Cv-ketel uitlezen mislukt');
+        return null;
+      }),
+    ]);
     return {
       bron: 'live',
       tijd: nu.toISOString(),
@@ -397,7 +408,42 @@ export class HaBron implements GegevensBron {
         kamers: lucht,
         grenzen: this.opties.huis?.lucht ?? LUCHT_STANDAARD,
       },
+      cv,
     };
+  }
+
+  /** Welke Atag-entiteiten er zijn (thermostaat, tapwater, waterdruk …), voor Klimaat en /api/koppeling. */
+  async atag(nu: Date): Promise<AtagEntiteiten | null> {
+    const states = await this.haalStates(nu.getTime());
+    const e = this.kaart(states);
+    const lezer = this.opties.lezer;
+    let reg: HaRegisters | null = null;
+    if (lezer.registers) {
+      try {
+        reg = await this.registers.haal(nu.getTime(), () => lezer.registers!());
+      } catch (err) {
+        this.opties.log?.warn({ err: (err as Error).message }, 'Registers ophalen mislukt (Atag)');
+      }
+    }
+    return zoekAtag(states, e.cv, reg);
+  }
+
+  /** Cv-ketel (Atag ONE) met de verwarm-tijden van vandaag uit de HA-geschiedenis. */
+  private async cv(nu: Date, s: (id?: string) => HaState | undefined): Promise<CvKetel | null> {
+    const a = await this.atag(nu);
+    if (!a) return null;
+    let tijden: ReturnType<typeof verwarmTijden> | null = null;
+    const lezer = this.opties.lezer;
+    if (lezer.historie) {
+      try {
+        const start = middernacht(nu);
+        const h = await this.cvHistorie.haal(nu.getTime(), () => lezer.historie!(a.climate, start, nu));
+        tijden = verwarmTijden(h, start, nu);
+      } catch (err) {
+        this.opties.log?.warn({ err: (err as Error).message }, 'Geschiedenis van de cv ophalen mislukt');
+      }
+    }
+    return cvKetel(a, s, tijden);
   }
 
   /** Temperatuur, CO2 en vocht per kamer nu, plus 24 uur gemiddelden per uur (HA-statistieken). */

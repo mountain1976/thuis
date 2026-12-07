@@ -3,7 +3,7 @@
  *
  * Deze client kan bewust GEEN apparaten bedienen: hij kent alleen get_states,
  * recorder-statistieken, de energie-instellingen (energy/get_prefs), de zonneverwachting
- * (energy/solar_forecast), de registers van gebieden,
+ * (energy/solar_forecast), de geschiedenis van één entiteit (history/history_during_period), de registers van gebieden,
  * apparaten en entiteiten (alleen lijsten) en de weersverwachting
  * (weather.get_forecasts, die niets schakelt).
  * Bedienen (Hue, Atag, Daikin) komt pas met uitdrukkelijk akkoord, in een eigen module.
@@ -47,6 +47,35 @@ export interface HaEnergieBronnen {
   zon: string[];
   afname: string[];
   terug: string[];
+}
+
+/** Eén stand uit de HA-geschiedenis. */
+export interface HaHistorieStand {
+  /** ms sinds epoch. */
+  tijd: number;
+  state: string;
+  attributes: Record<string, unknown>;
+}
+
+/**
+ * Leest het antwoord van history/history_during_period (compact formaat: s, a, lu/lc in
+ * seconden; of het volle formaat). Attributen die ontbreken nemen we over van de vorige stand.
+ */
+export function historieUitAntwoord(antwoord: unknown, entityId: string): HaHistorieStand[] {
+  const lijst = (antwoord as Record<string, unknown> | null)?.[entityId];
+  if (!Array.isArray(lijst)) return [];
+  const uit: HaHistorieStand[] = [];
+  let attrs: Record<string, unknown> = {};
+  for (const r of lijst as Record<string, unknown>[]) {
+    const t = r.lu ?? r.lc ?? r.last_updated ?? r.last_changed;
+    const tijd = typeof t === 'number' ? t * 1000 : typeof t === 'string' ? Date.parse(t) : NaN;
+    const a = (r.a ?? r.attributes) as Record<string, unknown> | undefined;
+    if (a && typeof a === 'object') attrs = a;
+    const state = (r.s ?? r.state) as unknown;
+    if (!Number.isFinite(tijd) || typeof state !== 'string') continue;
+    uit.push({ tijd, state, attributes: attrs });
+  }
+  return uit.sort((x, y) => x.tijd - y.tijd);
 }
 
 /** Verwachte zonne-opwek per uur in Wh, sleutel = begin van het uur (ISO). */
@@ -134,6 +163,7 @@ export interface HaLezer {
   /** Gebieden/apparaten/entiteiten, om lampen aan een verdieping te koppelen. */
   registers?(): Promise<HaRegisters>;
   zonVerwachting?(): Promise<HaZonVerwachting | null>;
+  historie?(entityId: string, start: Date, eind: Date): Promise<HaHistorieStand[]>;
 }
 
 export class HaFout extends Error {}
@@ -186,6 +216,21 @@ export class HaWebSocketClient implements HaLezer {
   /** Energie-instellingen van HA (alleen lezen): welke statistieken het Energie-dashboard gebruikt. */
   async energieBronnen(): Promise<HaEnergieBronnen> {
     return energieBronnenUitPrefs(await this.vraag({ type: 'energy/get_prefs' }));
+  }
+
+  /** Geschiedenis van één entiteit met attributen (alleen lezen), bijv. hvac_action van de cv. */
+  async historie(entityId: string, start: Date, eind: Date): Promise<HaHistorieStand[]> {
+    const antwoord = await this.vraag({
+      type: 'history/history_during_period',
+      start_time: start.toISOString(),
+      end_time: eind.toISOString(),
+      entity_ids: [entityId],
+      include_start_time_state: true,
+      significant_changes_only: false,
+      minimal_response: false,
+      no_attributes: false,
+    });
+    return historieUitAntwoord(antwoord, entityId);
   }
 
   /** Zonneverwachting per uur (Forecast.Solar via het energiedashboard), alleen lezen. */

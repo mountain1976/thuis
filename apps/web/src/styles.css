@@ -1797,3 +1797,43 @@ dd {
   stroke: var(--tekst);
   stroke-width: 2;
 }
+
+/* ---------- Cv-ketel (Atag ONE), alleen lezen ---------- */
+
+.cv-cijfers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cv-lijst {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cv-lijst > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--lijn);
+}
+
+.cv-lijst dt {
+  color: var(--zacht);
+}
+
+.cv-lijst dd {
+  margin: 0;
+  text-align: right;
+}
+
+.tekst-ok {
+  color: var(--groen-tekst);
+}
+
+.tekst-let-op {
+  color: #8a5a00;
+  font-weight: 600;
+}

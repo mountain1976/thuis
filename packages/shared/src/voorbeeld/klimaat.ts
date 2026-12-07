@@ -59,6 +59,22 @@ export function voorbeeldKlimaat(nu: Date): Klimaat {
       ],
       grenzen: LUCHT_STANDAARD,
     },
+    cv: {
+      naam: 'Atag ONE',
+      beschikbaar: true,
+      kamerC: 19.4,
+      doelC: 20,
+      verwarmt: true,
+      sinds: new Date(nu.getTime() - 25 * 60_000).toISOString(),
+      laatstVerwarmd: null,
+      verwarmdVandaagMin: 134,
+      tapwater: { temperatuurC: 52, doelC: 55, stand: 'Eco' },
+      waterdrukBar: 1.6,
+      branderuren: 4821,
+      vlamProcent: 38,
+      storing: null,
+      storingBekend: false,
+    },
   };
 }
 

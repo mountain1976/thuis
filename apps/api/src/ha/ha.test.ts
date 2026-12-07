@@ -406,6 +406,7 @@ describe('koppeling in de app', () => {
       ruimtes: null,
       ruimtesFout: null,
       zonVerwachting: null,
+      atag: null,
     });
   });
 
