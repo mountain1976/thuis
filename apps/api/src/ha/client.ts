@@ -24,7 +24,7 @@ export interface HaStatistiekPunt {
   state?: number | null;
 }
 
-export type HaPeriode = '5minute' | 'hour' | 'day' | 'month';
+export type HaPeriode = '5minute' | 'hour' | 'day' | 'week' | 'month';
 
 export interface HaStatistiekVraag {
   start: Date;

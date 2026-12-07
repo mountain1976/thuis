@@ -1,5 +1,9 @@
 import {
+  DOUCHE,
   HUIS_ONBEKEND,
+  gasEuro,
+  type DoucheSchatting,
+  type Gas,
   LUCHT_STANDAARD,
   REGELAAR_STANDAARD,
   aircoBalk,
@@ -27,6 +31,7 @@ import type {
   HaEnergieBronnen,
   HaHistorieStand,
   HaLezer,
+  HaPeriode,
   HaRegisters,
   HaState,
   HaStatistiekPunt,
@@ -36,6 +41,7 @@ import type {
 import { verwachtingVandaag, verwachtKomendeUren, verwachtTotaal, type ZonOpslag } from './verwachting.js';
 import { verdiepingVan, type HuisConfig } from '../huis.js';
 import { apparatenPerGebied } from './ruimtes.js';
+import { meterFrequentie, periodeStarts, periodes, schatDouches } from './gas.js';
 import { cvKetel, verwarmTijden, zoekAtag, type AtagEntiteiten } from './atag.js';
 import { paneelNamen, zoekEntiteiten, type Entiteiten } from './entiteiten.js';
 import { beginJaar, middernacht, nlDelen, puntStart } from './tijd.js';
@@ -120,6 +126,9 @@ export class HaBron implements GegevensBron {
   private readonly registers = new Cache<HaRegisters>(CACHE.kamers);
   private readonly lucht = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.kamers);
   private readonly cvHistorie = new Cache<HaHistorieStand[]>(CACHE.vandaag);
+  private readonly gasUren = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.vandaag);
+  private readonly gasLang = new Cache<{ dag?: HaStatistiekPunt[]; week?: HaStatistiekPunt[]; maand?: HaStatistiekPunt[] }>(CACHE.kamers);
+  private readonly gasHistorie = new Cache<HaHistorieStand[]>(CACHE.vandaag);
   private readonly zonCache = new Cache<HaZonVerwachting | null>(CACHE.verwachting);
   private zonFout: string | null = null;
   private laatstBewaard = 0;
@@ -409,6 +418,87 @@ export class HaBron implements GegevensBron {
         grenzen: this.opties.huis?.lucht ?? LUCHT_STANDAARD,
       },
       cv,
+    };
+  }
+
+  /** Gasverbruik: vandaag per uur, per dag/week/maand, de meterfrequentie en de douche-schatting. */
+  async gas(nu: Date): Promise<Gas> {
+    const states = await this.haalStates(nu.getTime());
+    const e = this.kaart(states);
+    const id = e.gas;
+    const huidigUur = nlDelen(nu).uur;
+    const leeg: Gas = {
+      bron: 'live',
+      tijd: nu.toISOString(),
+      sensor: id ?? null,
+      vandaag: { m3: null, euro: null },
+      perUur: Array.from({ length: huidigUur + 1 }, (_, uur) => ({ uur, m3: null })),
+      perDag: [],
+      perWeek: [],
+      perMaand: [],
+      pieken: [],
+      meter: { frequentie: 'onbekend', mediaanMinuten: null, standen24u: 0 },
+      douches: null,
+      doucheUitleg: 'Geen gasmeter gevonden in Home Assistant.',
+    };
+    if (!id) return leeg;
+    const lezer = this.opties.lezer;
+    const starts = periodeStarts(nu);
+    const stat = (start: Date, periode: HaPeriode) => lezer.statistieken({ start, eind: nu, ids: [id], periode, soorten: ['change'] });
+    const [uren, lang, gasHist, atag] = await Promise.all([
+      this.gasUren.haal(nu.getTime(), () => stat(middernacht(nu), 'hour')),
+      this.gasLang.haal(nu.getTime(), async () => {
+        const [dag, week, maand] = await Promise.all([stat(starts.dag, 'day'), stat(starts.week, 'week'), stat(starts.maand, 'month')]);
+        return { dag: dag[id], week: week[id], maand: maand[id] };
+      }),
+      lezer.historie
+        ? this.gasHistorie.haal(nu.getTime(), () => lezer.historie!(id, new Date(nu.getTime() - 24 * 3_600_000), nu)).catch((err: unknown) => {
+            this.opties.log?.warn({ err: (err as Error).message }, 'Geschiedenis van de gasmeter ophalen mislukt');
+            return null;
+          })
+        : Promise.resolve(null),
+      this.atag(nu).catch(() => null),
+    ]);
+
+    const perUurMap = new Map<number, number>();
+    for (const p of uren[id] ?? []) {
+      if (typeof p.change === 'number') perUurMap.set(nlDelen(puntStart(p.start)).uur, Math.max(0, p.change));
+    }
+    const perUur = leeg.perUur.map((u) => ({ uur: u.uur, m3: Math.round((perUurMap.get(u.uur) ?? 0) * 100) / 100 }));
+    const totaal = Math.round(perUur.reduce((s, u) => s + (u.m3 ?? 0), 0) * 100) / 100;
+    const meter = gasHist ? meterFrequentie(gasHist) : leeg.meter;
+
+    let douches: DoucheSchatting[] | null = null;
+    let doucheUitleg: string;
+    if (meter.frequentie === 'per-uur') {
+      doucheUitleg = `De gasmeter geeft ongeveer elk ${meter.mediaanMinuten} minuten een nieuwe stand. Dat is te grof om een douche te herkennen; daarom alleen de gaspieken per uur.`;
+    } else if (meter.frequentie === 'onbekend') {
+      doucheUitleg = 'Nog niet genoeg standen van de gasmeter om te zien hoe vaak hij bijwerkt; daarom (nog) geen douche-schatting.';
+    } else if (!atag || !lezer.historie) {
+      doucheUitleg = 'Zonder de gegevens van de cv-thermostaat is verwarmen niet te onderscheiden van tapwater; daarom geen douche-schatting.';
+    } else {
+      try {
+        const start = middernacht(nu);
+        const cvHist = await this.cvHistorie.haal(nu.getTime(), () => lezer.historie!(atag.climate, start, nu));
+        douches = schatDouches(gasHist ?? [], cvHist, start, nu);
+        doucheUitleg = `Schatting: een gaspiek van minstens ${DOUCHE.minMinuten} minuten boven ${DOUCHE.minM3PerUur.toLocaleString('nl-NL')} m³/u terwijl de cv de kamer niet verwarmt. Dat is meestal warm tapwater, zoals een lange douche, maar het kan ook iets anders zijn.`;
+      } catch (err) {
+        this.opties.log?.warn({ err: (err as Error).message }, 'Geschiedenis van de cv ophalen mislukt (gas)');
+        doucheUitleg = 'De gegevens van de cv-thermostaat zijn nu niet te lezen; daarom geen douche-schatting.';
+      }
+    }
+
+    return {
+      ...leeg,
+      vandaag: { m3: totaal, euro: gasEuro(totaal) },
+      perUur,
+      perDag: periodes(lang.dag, 'dag'),
+      perWeek: periodes(lang.week, 'week'),
+      perMaand: periodes(lang.maand, 'maand'),
+      pieken: perUur.filter((u) => (u.m3 ?? 0) > 0).sort((a, b) => (b.m3 ?? 0) - (a.m3 ?? 0)).slice(0, 3),
+      meter,
+      douches,
+      doucheUitleg,
     };
   }
 

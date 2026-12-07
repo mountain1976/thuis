@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { ROL_LABEL, schermenVoor, type Energie as EnergieData, type Klimaat as KlimaatData, type LogRegel, type MeResponse, type Overzicht as OverzichtData, type Scherm, type Verlichting as VerlichtingData } from '@thuis/shared';
-import { fetchEnergie, fetchGast, fetchKlimaat, fetchLogboek, fetchMe, fetchOverzicht, fetchVerlichting } from './api';
+import { ROL_LABEL, schermenVoor, type Energie as EnergieData, type Gas as GasData, type Klimaat as KlimaatData, type LogRegel, type MeResponse, type Overzicht as OverzichtData, type Scherm, type Verlichting as VerlichtingData } from '@thuis/shared';
+import { fetchEnergie, fetchGas, fetchGast, fetchKlimaat, fetchLogboek, fetchMe, fetchOverzicht, fetchVerlichting } from './api';
 import { TabIcoon, ZonLogo } from './onderdelen/Iconen';
 import { ZijbalkOmgeving } from './onderdelen/Omgeving';
 import { Energie } from './schermen/Energie';
@@ -29,6 +29,8 @@ export const KLIMAAT_VERVERS_MS = 15_000;
 export const LOGBOEK_VERVERS_MS = 30_000;
 /** Hoe vaak Verlichting ververst (alleen als het scherm open is). */
 export const VERLICHTING_VERVERS_MS = 5_000;
+/** Hoe vaak het gasverbruik ververst (alleen als Energie open is). */
+export const GAS_VERVERS_MS = 60_000;
 /** Hoe vaak de gastweergave ververst. */
 export const GAST_VERVERS_MS = 10_000;
 
@@ -100,6 +102,7 @@ function SchermInhoud({
   nu,
   overzicht,
   energie,
+  gas,
   klimaat,
   logboek,
   verlichting,
@@ -109,13 +112,14 @@ function SchermInhoud({
   nu: Date;
   overzicht: Laadstatus<OverzichtData>;
   energie: Laadstatus<EnergieData>;
+  gas: Laadstatus<GasData>;
   klimaat: Laadstatus<KlimaatData>;
   logboek: Laadstatus<LogRegel[]>;
   verlichting: Laadstatus<VerlichtingData>;
   ga: (pad: string) => void;
 }) {
   if (scherm.id === 'overzicht') return <Overzicht nu={nu} status={overzicht} ga={ga} />;
-  if (scherm.id === 'energie') return <Energie nu={nu} status={energie} />;
+  if (scherm.id === 'energie') return <Energie nu={nu} status={energie} gas={gas} />;
   if (scherm.id === 'klimaat') return <Klimaat status={klimaat} ga={ga} />;
   if (scherm.id === 'logboek') return <Logboek status={logboek} />;
   if (scherm.id === 'verlichting') return <Verlichting status={verlichting} />;
@@ -143,6 +147,7 @@ export function App() {
   // Weer en kamers staan in de zijbalk van elk scherm, dus het overzicht ververst altijd.
   const overzicht = usePeriodiek(fetchOverzicht, OVERZICHT_VERVERS_MS, beheerder);
   const energie = usePeriodiek(fetchEnergie, ENERGIE_VERVERS_MS, beheerder && pad === '/energie');
+  const gas = usePeriodiek(fetchGas, GAS_VERVERS_MS, beheerder && pad === '/energie');
   const klimaat = usePeriodiek(fetchKlimaat, KLIMAAT_VERVERS_MS, beheerder && pad === '/klimaat');
   const logboek = usePeriodiek(fetchLogboek, LOGBOEK_VERVERS_MS, beheerder && pad === '/logboek');
   const verlichting = usePeriodiek(fetchVerlichting, VERLICHTING_VERVERS_MS, beheerder && pad === '/verlichting');
@@ -205,6 +210,7 @@ export function App() {
           nu={nu}
           overzicht={overzicht}
           energie={energie}
+          gas={gas}
           klimaat={klimaat}
           logboek={logboek}
           verlichting={verlichting}
