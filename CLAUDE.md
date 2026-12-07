@@ -94,4 +94,5 @@ docker compose up --build   # container thuis-app, leest .env
    `Deploy` (merge naar `main`; zie `infra/README.md`). Nog niet doen zonder overleg:
    het aansturen van apparaten (Hue, Atag, Daikin) en de zonnesturing buiten schaduwmodus.
    De Home Assistant-koppeling is alleen-lezen (`apps/api/src/ha/client.ts`): voeg daar
-   geen service-aanroepen toe die iets schakelen.
+   geen service-aanroepen toe die iets schakelen. Schakelen (lampen, stekkers, scènes) gaat alleen
+   via `apps/api/src/bediening/` met de whitelist van services en de opt-in in `huis.json`.

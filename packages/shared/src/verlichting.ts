@@ -31,6 +31,12 @@ export interface Apparaat {
   kleurtemperatuurK: number | null;
   /** Stroomverbruik nu (W), van de vermogenssensor van hetzelfde apparaat (stekkers). */
   vermogenW: number | null;
+  /** Mag vanuit de app bediend worden (opt-in in huis.json; standaard alleen lampen en scènes). */
+  bedienbaar: boolean;
+  /** Lamp met helderheid. */
+  dimbaar: boolean;
+  /** Kleurtemperatuur instelbaar tussen [min, max] kelvin; null = niet. */
+  kleurtemperatuurBereikK: [number, number] | null;
 }
 
 export interface Ruimte {
@@ -41,10 +47,41 @@ export interface Ruimte {
   apparaten: Apparaat[];
 }
 
+/** aan = bedienen kan; uit = BEDIENEN_UIT staat aan; niet-gekoppeld = voorbeelddata. */
+export type BedienenStatus = 'aan' | 'uit' | 'niet-gekoppeld';
+
 export interface Verlichting {
   bron: DataBron;
   tijd: string;
+  bedienen: BedienenStatus;
   ruimtes: Ruimte[];
+}
+
+/**
+ * Wat de browser mag sturen: alleen een apparaat en een actie. De API kiest zelf de
+ * HA-service, controleert de whitelist en de opt-in.
+ */
+export type BedienActie = 'aan' | 'uit' | 'helderheid' | 'kleurtemperatuur' | 'activeer';
+
+export interface BedienVerzoek {
+  apparaat: string;
+  actie: BedienActie;
+  /** Helderheid 1–100 (%) of kleurtemperatuur (K). */
+  waarde?: number;
+}
+
+export interface RuimteUitVerzoek {
+  gebied: string;
+  /** Moet true zijn: de app vraagt eerst om bevestiging. */
+  bevestigd: boolean;
+}
+
+/** Antwoord na een actie: de echte stand uit HA, niet de verwachte. */
+export interface BedienUitkomst {
+  gelukt: boolean;
+  apparaten: Apparaat[];
+  /** Nederlandse melding bij mislukken, bijv. "Lamp bank reageert niet". */
+  melding: string | null;
 }
 
 /** Volgorde van de soorten op een kaart. */

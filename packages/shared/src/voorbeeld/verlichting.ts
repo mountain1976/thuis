@@ -8,6 +8,9 @@ const lamp = (id: string, naam: string, aan: boolean, helderheid: number | null 
   helderheidProcent: aan ? helderheid : null,
   kleurtemperatuurK: aan ? k : null,
   vermogenW: null,
+  bedienbaar: true,
+  dimbaar: true,
+  kleurtemperatuurBereikK: [2200, 6500],
 });
 
 /** Voorbeelddata voor het scherm Verlichting. */
@@ -15,6 +18,7 @@ export function voorbeeldVerlichting(nu: Date): Verlichting {
   return {
     bron: 'voorbeeld',
     tijd: nu.toISOString(),
+    bedienen: 'niet-gekoppeld',
     ruimtes: [
       {
         gebied: 'woonkamer',
@@ -31,8 +35,22 @@ export function voorbeeldVerlichting(nu: Date): Verlichting {
             helderheidProcent: null,
             kleurtemperatuurK: null,
             vermogenW: 84,
+            bedienbaar: false,
+            dimbaar: false,
+            kleurtemperatuurBereikK: null,
           },
-          { id: 'scene.woonkamer_avond', naam: 'Avond', soort: 'scene', stand: null, helderheidProcent: null, kleurtemperatuurK: null, vermogenW: null },
+          {
+            id: 'scene.woonkamer_avond',
+            naam: 'Avond',
+            soort: 'scene',
+            stand: null,
+            helderheidProcent: null,
+            kleurtemperatuurK: null,
+            vermogenW: null,
+            bedienbaar: true,
+            dimbaar: false,
+            kleurtemperatuurBereikK: null,
+          },
         ],
       },
       { gebied: 'keuken', naam: 'Keuken', verdieping: 'beneden', apparaten: [lamp('light.keuken', 'Keuken', false)] },

@@ -29,5 +29,15 @@
       "comfortMin": 40,
       "comfortMax": 60
     }
+  },
+  "bediening": {
+    "uitleg": "Wat de app mag bedienen (alleen beheerders). standaard: per soort; apparaten: per entity-id {\"bedienbaar\": true/false}, gaat voor de standaard. Stekkers en schakelaars staan standaard uit: zet ze hier per apparaat op true. Noodstop: BEDIENEN_UIT=true in .env.",
+    "standaard": {
+      "lamp": true,
+      "scene": true,
+      "stekker": false,
+      "schakelaar": false
+    },
+    "apparaten": {}
   }
 }

@@ -1,5 +1,5 @@
 import { SOORT_VOLGORDE, type Apparaat, type ApparaatSoort, type Ruimte } from '@thuis/shared';
-import { verdiepingVan, type HuisConfig } from '../huis.js';
+import { isBedienbaar, verdiepingVan, type HuisConfig } from '../huis.js';
 import { getal, watt } from './berekening.js';
 import type { HaRegisters, HaState } from './client.js';
 
@@ -28,6 +28,17 @@ function soortVan(st: HaState): ApparaatSoort | null {
     if (st.attributes.device_class === 'outlet' || STEKKER_NAAM.test(naam) || STEKKER_NAAM.test(st.entity_id)) return 'stekker';
   }
   return soort;
+}
+
+/** Dimbaar en kleurtemperatuur uit supported_color_modes (HA-lampen). */
+function lampKunnen(st: HaState): { dimbaar: boolean; bereik: [number, number] | null } {
+  const modi = Array.isArray(st.attributes.supported_color_modes) ? (st.attributes.supported_color_modes as string[]) : [];
+  const dimbaar = modi.some((m) => m !== 'onoff');
+  const min = Number(st.attributes.min_color_temp_kelvin);
+  const max = Number(st.attributes.max_color_temp_kelvin);
+  const bereik: [number, number] | null =
+    modi.includes('color_temp') && Number.isFinite(min) && Number.isFinite(max) && min < max ? [min, max] : null;
+  return { dimbaar, bereik };
 }
 
 function standVan(st: HaState, soort: ApparaatSoort): Apparaat['stand'] {
@@ -65,6 +76,7 @@ export function apparatenPerGebied(states: HaState[], reg: HaRegisters, config: 
     const kelvin = getal({ ...st, state: String(st.attributes.color_temp_kelvin ?? '') });
     const vermogen = regel?.device_id ? vermogenPerApparaat.get(regel.device_id) : undefined;
     const vermogenW = vermogen ? watt(vermogen) : null;
+    const kunnen = soort === 'lamp' ? lampKunnen(st) : { dimbaar: false, bereik: null };
     const lijst = perGebied.get(gebiedId) ?? [];
     lijst.push({
       id: st.entity_id,
@@ -74,6 +86,9 @@ export function apparatenPerGebied(states: HaState[], reg: HaRegisters, config: 
       helderheidProcent: soort === 'lamp' && aan && helderheid !== null ? Math.round((helderheid / 255) * 100) : null,
       kleurtemperatuurK: soort === 'lamp' && aan && kelvin !== null ? Math.round(kelvin) : null,
       vermogenW: vermogenW === null ? null : Math.round(vermogenW),
+      bedienbaar: isBedienbaar(config, st.entity_id, soort),
+      dimbaar: kunnen.dimbaar,
+      kleurtemperatuurBereikK: kunnen.bereik,
     });
     perGebied.set(gebiedId, lijst);
   }

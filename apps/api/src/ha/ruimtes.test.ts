@@ -34,7 +34,7 @@ const REG: HaRegisters = {
 };
 
 const STATES = [
-  st('light.bank', 'on', { friendly_name: 'Lamp bank', brightness: 153, color_temp_kelvin: 2700 }),
+  st('light.bank', 'on', { friendly_name: 'Lamp bank', brightness: 153, color_temp_kelvin: 2700, supported_color_modes: ['color_temp'], min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500 }),
   st('switch.tv', 'on', { friendly_name: 'Stekker tv', device_class: 'outlet' }),
   st('sensor.tv_vermogen', '84.4', { device_class: 'power', unit_of_measurement: 'W' }),
   st('switch.tv_led', 'on'),
@@ -56,9 +56,9 @@ describe('apparaten per gebied', () => {
       ['Zonder ruimte', null],
     ]);
     expect(ruimtes[0]!.apparaten).toEqual([
-      { id: 'light.bank', naam: 'Lamp bank', soort: 'lamp', stand: 'aan', helderheidProcent: 60, kleurtemperatuurK: 2700, vermogenW: null },
-      { id: 'switch.tv', naam: 'Stekker tv', soort: 'stekker', stand: 'aan', helderheidProcent: null, kleurtemperatuurK: null, vermogenW: 84 },
-      { id: 'scene.woonkamer_avond', naam: 'Avond', soort: 'scene', stand: null, helderheidProcent: null, kleurtemperatuurK: null, vermogenW: null },
+      { id: 'light.bank', naam: 'Lamp bank', soort: 'lamp', stand: 'aan', helderheidProcent: 60, kleurtemperatuurK: 2700, vermogenW: null, bedienbaar: true, dimbaar: true, kleurtemperatuurBereikK: [2200, 6500] },
+      { id: 'switch.tv', naam: 'Stekker tv', soort: 'stekker', stand: 'aan', helderheidProcent: null, kleurtemperatuurK: null, vermogenW: 84, bedienbaar: false, dimbaar: false, kleurtemperatuurBereikK: null },
+      { id: 'scene.woonkamer_avond', naam: 'Avond', soort: 'scene', stand: null, helderheidProcent: null, kleurtemperatuurK: null, vermogenW: null, bedienbaar: true, dimbaar: false, kleurtemperatuurBereikK: null },
     ]);
   });
 
