@@ -60,6 +60,7 @@ const uurStart = (uurNl: number) => Date.UTC(2026, 3, 15, uurNl - 2); // zomerti
 class NepHa implements HaLezer {
   vragen: HaStatistiekVraag[] = [];
   energieBronnen?: HaLezer['energieBronnen'];
+  zonVerwachting?: HaLezer['zonVerwachting'];
   constructor(private readonly kapot = false) {}
   async states() {
     if (this.kapot) throw new Error('verbinding geweigerd');
@@ -166,6 +167,9 @@ describe('entiteiten zoeken', () => {
     lezer.states = async () => metNlP1();
     const m = await new HaBron({ lezer }).meting(NU);
     expect(m.nettoW).toBeCloseTo(1554 - 312);
+    expect(m.verwachtKomendeUrenKwh).toBeNull();
+    lezer.zonVerwachting = async () => ({ '2026-04-15T11:00:00Z': 1600, '2026-04-15T12:00:00Z': 1400 });
+    expect((await new HaBron({ lezer }).meting(NU)).verwachtKomendeUrenKwh).toBe(3);
   });
 
   it('neemt voor een kamer nooit de buitentemperatuur van de thermostaat', () => {
@@ -401,6 +405,7 @@ describe('koppeling in de app', () => {
       huis: null,
       ruimtes: null,
       ruimtesFout: null,
+      zonVerwachting: null,
     });
   });
 

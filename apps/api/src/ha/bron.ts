@@ -19,12 +19,24 @@ import {
 import type { GegevensBron } from '../bron.js';
 import type { RegelaarMeting } from '../regelaar/regelaar.js';
 import { energiePerUur, getal, reeks, urenVoorGrafiek, vandaagUitUren, watt, type UurEnergie } from './berekening.js';
-import type { HaEnergieBronnen, HaLezer, HaRegisters, HaState, HaStatistiekPunt, HaVerwachtingDag } from './client.js';
+import type {
+  HaEnergieBronnen,
+  HaLezer,
+  HaRegisters,
+  HaState,
+  HaStatistiekPunt,
+  HaVerwachtingDag,
+  HaZonVerwachting,
+} from './client.js';
+import { verwachtingVandaag, verwachtKomendeUren, verwachtTotaal, type ZonOpslag } from './verwachting.js';
 import { verdiepingVan, type HuisConfig } from '../huis.js';
 import { apparatenPerGebied } from './ruimtes.js';
 import { paneelNamen, zoekEntiteiten, type Entiteiten } from './entiteiten.js';
 import { beginJaar, middernacht, nlDelen, puntStart } from './tijd.js';
 import { weerToestand } from './weer.js';
+
+/** Over hoeveel komende uren de regelaar de verwachting meeweegt (in zijn log). */
+export const REGELAAR_STANDAARD_VERWACHTING_UREN = 2;
 
 /** Hoe lang opgehaalde gegevens hergebruikt worden (ms). */
 const CACHE = { states: 2_000, vandaag: 60_000, kamers: 5 * 60_000, maanden: 60 * 60_000, verwachting: 30 * 60_000 };
@@ -71,12 +83,24 @@ export interface HuisKoppeling {
   fout: string | null;
 }
 
+export interface VerwachtingKoppeling {
+  /** Verwachting per uur via energy/solar_forecast (Forecast.Solar gekoppeld aan het energiedashboard). */
+  perUur: boolean;
+  urenVandaag: number;
+  totaalKwh: number | null;
+  /** Sensor van Forecast.Solar voor het totaal van vandaag (terugval). */
+  totaalSensor: string | null;
+  fout: string | null;
+}
+
 export interface HaBronOpties {
   lezer: HaLezer;
   overschrijvingen?: Partial<Entiteiten>;
   /** Gebieden per verdieping en airco per kamer (huis.json). */
   huis?: HuisConfig;
   log?: { warn: (obj: object, msg: string) => void };
+  /** Bewaart verwachting naast werkelijke opbrengst (SQLite); zonder: niet bewaren. */
+  zonOpslag?: ZonOpslag;
 }
 
 /** Live gegevens uit Home Assistant, alleen lezen. */
@@ -88,8 +112,63 @@ export class HaBron implements GegevensBron {
   private readonly verwachting = new Cache<HaVerwachtingDag[]>(CACHE.verwachting);
   private readonly prefs = new Cache<HaEnergieBronnen>(CACHE.maanden);
   private readonly registers = new Cache<HaRegisters>(CACHE.kamers);
+  private readonly zonCache = new Cache<HaZonVerwachting | null>(CACHE.verwachting);
+  private zonFout: string | null = null;
+  private laatstBewaard = 0;
 
   constructor(private readonly opties: HaBronOpties) {}
+
+  /**
+   * Zonneverwachting per uur (Forecast.Solar via het energiedashboard). null als die er niet
+   * is; een fout wordt één keer gelogd en geeft ook null (nooit 0).
+   */
+  async zonVerwachting(nu: Date): Promise<HaZonVerwachting | null> {
+    const lezer = this.opties.lezer;
+    if (!lezer.zonVerwachting) return null;
+    try {
+      const v = await this.zonCache.haal(nu.getTime(), () => lezer.zonVerwachting!());
+      this.zonFout = null;
+      return v;
+    } catch (err) {
+      const fout = (err as Error).message;
+      if (fout !== this.zonFout) this.opties.log?.warn({ err: fout }, 'Zonneverwachting ophalen mislukt');
+      this.zonFout = fout;
+      return null;
+    }
+  }
+
+  /** Voor /api/koppeling: of er een verwachting per uur is en waar het totaal vandaan komt. */
+  async verwachtingKoppeling(nu: Date): Promise<VerwachtingKoppeling> {
+    const states = await this.haalStates(nu.getTime());
+    const e = this.kaart(states);
+    const v = await this.verwachtVandaag(nu, e, this.zoeker(states));
+    return {
+      perUur: v.perUur !== null,
+      urenVandaag: v.perUur?.size ?? 0,
+      totaalKwh: v.totaalKwh,
+      totaalSensor: e.zonVerwachtVandaag ?? null,
+      fout: this.zonFout,
+    };
+  }
+
+  /** Verwachting per uur en totaal voor vandaag; totaal uit de sensor als er geen uren zijn. */
+  private async verwachtVandaag(nu: Date, e: Entiteiten, s: (id?: string) => HaState | undefined) {
+    const perUur = verwachtingVandaag(await this.zonVerwachting(nu), nu);
+    const totaal = verwachtTotaal(perUur) ?? getal(s(e.zonVerwachtVandaag));
+    return { perUur, totaalKwh: totaal === null ? null : Math.round(totaal * 10) / 10 };
+  }
+
+  /** Verwachting en werkelijke opbrengst per uur bewaren (hooguit eens per 5 minuten). */
+  private bewaarZon(nu: Date, verwacht: Map<number, number> | null, uren: Map<number, UurEnergie>): void {
+    const opslag = this.opties.zonOpslag;
+    if (!opslag || nu.getTime() - this.laatstBewaard < 5 * 60_000) return;
+    this.laatstBewaard = nu.getTime();
+    try {
+      opslag.bewaar(nu, verwacht, new Map([...uren].map(([uur, u]) => [uur, Math.round(u.opwek * 100) / 100])));
+    } catch (err) {
+      this.opties.log?.warn({ err: (err as Error).message }, 'Zonneverwachting bewaren mislukt');
+    }
+  }
 
   /**
    * Welke statistieken voor zon, afname en teruglevering tellen. Liefst dezelfde als het
@@ -195,9 +274,15 @@ export class HaBron implements GegevensBron {
     const states = await this.haalStates(t);
     const e = this.kaart(states);
     const s = this.zoeker(states);
-    const [uren, weer, kamers] = await Promise.all([this.urenVandaag(nu), this.weer(nu, e, s), this.kamerLijst(nu, e, s)]);
+    const [uren, weer, kamers, verwacht] = await Promise.all([
+      this.urenVandaag(nu),
+      this.weer(nu, e, s),
+      this.kamerLijst(nu, e, s),
+      this.verwachtVandaag(nu, e, s),
+    ]);
     const vandaag = vandaagUitUren(uren);
     const huidigUur = nlDelen(nu).uur;
+    this.bewaarZon(nu, verwacht.perUur, uren);
 
     return {
       bron: 'live',
@@ -209,10 +294,10 @@ export class HaBron implements GegevensBron {
         opgewektKwh: vandaag.opgewektKwh,
         zelfverbruikProcent: vandaag.zelfverbruikProcent,
         bespaardEuro: Math.round(bespaardEuro(vandaag.zelfVerbruiktKwh) * 100) / 100,
-        verwachtKwh: null,
+        verwachtKwh: verwacht.totaalKwh,
       },
       klimaat: this.klimaatKaarten(kamers, e, s),
-      zonPerUur: urenVoorGrafiek(uren, huidigUur).map((u) => ({
+      zonPerUur: urenVoorGrafiek(uren, huidigUur, verwacht.perUur).map((u) => ({
         uur: u.uur,
         opgewektKwh: u.opgewektKwh,
         verwachtKwh: u.verwachtKwh,
@@ -228,7 +313,7 @@ export class HaBron implements GegevensBron {
     const states = await this.haalStates(t);
     const e = this.kaart(states);
     const s = this.zoeker(states);
-    const [uren, maanden, panelenVandaag, huis] = await Promise.all([
+    const [uren, maanden, panelenVandaag, huis, verwacht] = await Promise.all([
       this.urenVandaag(nu),
       this.maandOpbrengst(nu),
       this.panelenVandaag(e, s),
@@ -236,7 +321,9 @@ export class HaBron implements GegevensBron {
         this.opties.log?.warn({ err: (err as Error).message }, 'Stand van het huis ophalen mislukt');
         return HUIS_ONBEKEND;
       }),
+      this.verwachtVandaag(nu, e, s),
     ]);
+    this.bewaarZon(nu, verwacht.perUur, uren);
     const vandaag = vandaagUitUren(uren);
     const zelfTotaal = Math.max(0, vandaag.opgewektKwh - vandaag.teruggeleverdKwh);
 
@@ -248,8 +335,8 @@ export class HaBron implements GegevensBron {
       gasM3PerUur: null,
       zonnesturing: null,
       vandaag,
-      verwachtTotaalKwh: null,
-      perUur: urenVoorGrafiek(uren, nlDelen(nu).uur),
+      verwachtTotaalKwh: verwacht.totaalKwh,
+      perUur: urenVoorGrafiek(uren, nlDelen(nu).uur, verwacht.perUur),
       zonBestemming: {
         aircoWoonkamerKwh: null,
         aircoSlaapkamerKwh: null,
@@ -273,6 +360,7 @@ export class HaBron implements GegevensBron {
     const buiten = getal(s(e.buitenTemperatuur)) ?? (typeof w?.attributes.temperature === 'number' ? w.attributes.temperature : null);
     return {
       nettoW: stroom.terugleveringW - stroom.afnameW,
+      verwachtKomendeUrenKwh: verwachtKomendeUren(await this.zonVerwachting(nu), nu, REGELAAR_STANDAARD_VERWACHTING_UREN),
       buitenC: buiten,
       kamerC: { woonkamer: getal(s(e.woonkamerTemperatuur)), slaapkamer: getal(s(e.slaapkamerTemperatuur)) },
     };
