@@ -19,6 +19,8 @@ export interface AppConfig {
   beheerders: string[];
   /** Map met de gebouwde web-app (apps/web/dist); null = geen statische bestanden. */
   webDistDir: string | null;
+  /** Map voor de eigen opslag (SQLite). In de container /data (volume); lokaal ./data. */
+  dataDir: string;
   /** Home Assistant (alleen lezen); null = voorbeelddata. */
   ha: HaConfig | null;
   /** Huisillustratie: gebieden per verdieping en airco per kamer (huis.json of HUIS_CONFIG). */
@@ -119,6 +121,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     access,
     beheerders,
     webDistDir: env.WEB_DIST_DIR?.trim() || null,
+    dataDir: env.DATA_DIR?.trim() || 'data',
     ha: loadHa(env),
     huis: laadHuisConfig(env.HUIS_CONFIG),
   };
