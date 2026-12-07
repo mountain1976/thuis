@@ -195,7 +195,8 @@ export class HaWebSocketClient implements HaLezer {
     this.verbinden = null;
   }
 
-  private async vraag(bericht: Record<string, unknown>): Promise<unknown> {
+  /** Eén verzoek over de WebSocket. Alleen lezen hier; schakelen staat in bediening/ (whitelist). */
+  protected async vraag(bericht: Record<string, unknown>): Promise<unknown> {
     const socket = await this.verbinding();
     const id = this.volgendId++;
     return new Promise((resolve, reject) => {

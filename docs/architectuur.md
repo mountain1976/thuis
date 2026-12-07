@@ -69,6 +69,9 @@ Cloudflare Access staat vóór de hele hostname. Daarnaast controleert de API ze
 | GET | `/api/koppeling` | beheerder | Status van de koppeling met Home Assistant, welke entiteit waarvoor gebruikt wordt, de energiebronnen, de lampen per verdieping (`huis`) en per gebied de apparaten (`ruimtes`) |
 | GET | `/api/logboek` | beheerder | Logboek van de zonnesturing (nu in het geheugen), nieuwste eerst |
 | GET | `/api/verlichting` | beheerder | Ruimtes (HA-gebieden) met lampen, stekkers, schakelaars en scènes; alleen lezen |
+| POST | `/api/bediening` | beheerder | Eén apparaat bedienen: `{apparaat, actie, waarde?}`; whitelist en opt-in in de API |
+| POST | `/api/bediening/ruimte-uit` | beheerder | Alles uit in een ruimte, met `bevestigd: true` |
+| GET | `/api/auditlog` | beheerder | Laatste 200 schrijfacties (SQLite) |
 | GET | `/api/gast` | iedere rol | Beperkte gastweergave: zon nu, opgewekt vandaag, kamertemperaturen en standen; geen historie, logboek of aanwezigheid |
 
 ## Home Assistant

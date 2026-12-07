@@ -10,6 +10,8 @@ export interface HuisConfig {
   /** Gebiedsnamen of -id's per verdieping, in kleine letters. */
   verdiepingen: Record<Verdieping, string[]>;
   aircos: { woonkamer: string | null; slaapkamer: string | null };
+  /** Opt-in per apparaat voor bedienen vanuit de app. */
+  bediening: BedieningConfig;
 }
 
 export const STANDAARD_HUIS_CONFIG = new URL('../huis.json', import.meta.url);
@@ -21,7 +23,7 @@ export function leesHuisConfig(json: string, bron = 'huis.json'): HuisConfig {
   } catch {
     throw new Error(`${bron} is geen geldige JSON`);
   }
-  const d = data as { verdiepingen?: Record<string, unknown>; aircos?: Record<string, unknown> };
+  const d = data as { verdiepingen?: Record<string, unknown>; aircos?: Record<string, unknown>; bediening?: unknown };
   if (!d || typeof d !== 'object' || typeof d.verdiepingen !== 'object' || d.verdiepingen === null) {
     throw new Error(`${bron}: "verdiepingen" ontbreekt`);
   }
@@ -41,7 +43,11 @@ export function leesHuisConfig(json: string, bron = 'huis.json'): HuisConfig {
     }
     return w;
   };
-  return { verdiepingen, aircos: { woonkamer: airco('woonkamer'), slaapkamer: airco('slaapkamer') } };
+  return {
+    verdiepingen,
+    aircos: { woonkamer: airco('woonkamer'), slaapkamer: airco('slaapkamer') },
+    bediening: leesBediening(d.bediening, bron),
+  };
 }
 
 /** Leest de configuratie van schijf: HUIS_CONFIG of apps/api/huis.json. */
@@ -63,4 +69,46 @@ export function verdiepingVan(config: HuisConfig, gebied: { id: string; naam: st
     if (config.verdiepingen[v].some((g) => sleutels.includes(g))) return v;
   }
   return null;
+}
+
+/**
+ * Welke apparaten de app mag bedienen (opt-in). Standaard alleen lampen en scènes;
+ * stekkers en schakelaars alleen als ze per apparaat op bedienbaar staan. "overig"
+ * (ventilator, rolluik) kan nooit: daar staat geen service voor op de whitelist.
+ */
+export interface BedieningConfig {
+  standaard: Record<'lamp' | 'scene' | 'stekker' | 'schakelaar', boolean>;
+  /** Per entity-id: bedienbaar ja/nee; gaat voor de standaard. */
+  apparaten: Record<string, boolean>;
+}
+
+export const STANDAARD_BEDIENING: BedieningConfig = {
+  standaard: { lamp: true, scene: true, stekker: false, schakelaar: false },
+  apparaten: {},
+};
+
+function leesBediening(d: unknown, bron: string): BedieningConfig {
+  if (d === undefined || d === null) return STANDAARD_BEDIENING;
+  if (typeof d !== 'object') throw new Error(`${bron}: "bediening" moet een object zijn`);
+  const b = d as { standaard?: Record<string, unknown>; apparaten?: Record<string, unknown> };
+  const standaard = { ...STANDAARD_BEDIENING.standaard };
+  for (const [k, v] of Object.entries(b.standaard ?? {})) {
+    if (!(k in standaard)) throw new Error(`${bron}: bediening.standaard.${k} bestaat niet`);
+    if (typeof v !== 'boolean') throw new Error(`${bron}: bediening.standaard.${k} moet true of false zijn`);
+    standaard[k as keyof typeof standaard] = v;
+  }
+  const apparaten: Record<string, boolean> = {};
+  for (const [id, v] of Object.entries(b.apparaten ?? {})) {
+    const waarde = typeof v === 'object' && v !== null ? (v as { bedienbaar?: unknown }).bedienbaar : v;
+    if (typeof waarde !== 'boolean') throw new Error(`${bron}: bediening.apparaten["${id}"].bedienbaar moet true of false zijn`);
+    apparaten[id] = waarde;
+  }
+  return { standaard, apparaten };
+}
+
+/** Of de app dit apparaat mag bedienen volgens huis.json. */
+export function isBedienbaar(config: HuisConfig | undefined, id: string, soort: string): boolean {
+  if (soort !== 'lamp' && soort !== 'scene' && soort !== 'stekker' && soort !== 'schakelaar') return false;
+  const b = config?.bediening ?? STANDAARD_BEDIENING;
+  return b.apparaten[id] ?? b.standaard[soort];
 }

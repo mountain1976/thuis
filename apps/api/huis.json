@@ -1,12 +1,30 @@
 {
   "uitleg": "Koppeling voor de huisillustratie (alleen weergave). verdiepingen: welke Home Assistant-gebieden (naam of id, hoofdletters maken niet uit) bij welke verdieping horen; een lamp die aan is in zo'n gebied laat de ramen van die verdieping oplichten. aircos: climate-entiteit per kamer (null = geen airco, dan geen balk). Wijzig dit bestand en deploy opnieuw, of zet HUIS_CONFIG in .env naar een eigen bestand. /api/koppeling toont welke lampen per verdieping gevonden zijn.",
   "verdiepingen": {
-    "beneden": ["woonkamer", "keuken"],
-    "boven": ["slaapkamer", "hal"],
-    "zolder": ["zolder"]
+    "beneden": [
+      "woonkamer",
+      "keuken"
+    ],
+    "boven": [
+      "slaapkamer",
+      "hal"
+    ],
+    "zolder": [
+      "zolder"
+    ]
   },
   "aircos": {
     "woonkamer": null,
     "slaapkamer": null
+  },
+  "bediening": {
+    "uitleg": "Wat de app mag bedienen (alleen beheerders). standaard: per soort; apparaten: per entity-id {\"bedienbaar\": true/false}, gaat voor de standaard. Stekkers en schakelaars staan standaard uit: zet ze hier per apparaat op true. Noodstop: BEDIENEN_UIT=true in .env.",
+    "standaard": {
+      "lamp": true,
+      "scene": true,
+      "stekker": false,
+      "schakelaar": false
+    },
+    "apparaten": {}
   }
 }

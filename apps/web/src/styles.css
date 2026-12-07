@@ -1630,9 +1630,47 @@ dd {
   gap: 6px;
 }
 
-.scenes li {
+
+/* Bedienen (alleen beheerders). Neutraal: aan = donker, uit = licht. */
+.schakel {
+  align-self: center;
+  min-width: 64px;
+}
+
+.schakel-aan {
+  background: var(--tekst);
+  border-color: var(--tekst);
+  color: #fff;
+}
+
+.schuif {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  max-width: 260px;
+}
+
+.schuif input[type='range'] {
+  width: 100%;
+  min-height: var(--raak);
+  accent-color: var(--tekst);
+}
+
+.scene-label {
   font-size: 13px;
   padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--rand);
+}
+
+
+.ruimte-uit {
+  border-top: 1px solid var(--lijn);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.bevestig p {
+  margin: 0 0 8px;
 }

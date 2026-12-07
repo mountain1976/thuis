@@ -21,6 +21,8 @@ export interface AppConfig {
   webDistDir: string | null;
   /** Map voor de eigen opslag (SQLite). In de container /data (volume); lokaal ./data. */
   dataDir: string;
+  /** Noodstop: true blokkeert alle schrijfacties naar Home Assistant. */
+  bedienenUit: boolean;
   /** Home Assistant (alleen lezen); null = voorbeelddata. */
   ha: HaConfig | null;
   /** Huisillustratie: gebieden per verdieping en airco per kamer (huis.json of HUIS_CONFIG). */
@@ -122,6 +124,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     beheerders,
     webDistDir: env.WEB_DIST_DIR?.trim() || null,
     dataDir: env.DATA_DIR?.trim() || 'data',
+    bedienenUit: env.BEDIENEN_UIT?.trim().toLowerCase() === 'true',
     ha: loadHa(env),
     huis: laadHuisConfig(env.HUIS_CONFIG),
   };

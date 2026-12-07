@@ -105,6 +105,20 @@ Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent 
 9. **Tariefvakken:** bij overschot vóór 17:00 mag de woonkamer 1 °C verder dan het doel. Apparaten die kunnen wachten krijgen het advies om na 22:00 te draaien.
 10. **Vangnet in Home Assistant:** hoort HA 15 minuten niets van de backend, dan zet het de op zon gestarte apparaten uit.
 
+## Bedienen (lampen, stekkers, scènes)
+
+- **Alleen beheerders.** Gasten krijgen 403 op `POST /api/bediening`, `POST /api/bediening/ruimte-uit` en `GET /api/auditlog` (controle in de API).
+- **De browser stuurt alleen (apparaat, actie[, waarde]).** Acties: aan, uit, helderheid (1–100 %), kleurtemperatuur (binnen het bereik van de lamp), activeer (scène). De API kiest de service zelf.
+- **Whitelist in code** (`apps/api/src/bediening/whitelist.ts`): `light.turn_on`, `light.turn_off`, `switch.turn_on`, `switch.turn_off`, `scene.turn_on`. Niets anders. De leesclient (`ha/client.ts`) blijft alleen-lezen; schakelen zit in `bediening/schakelclient.ts`.
+- **Opt-in per apparaat** in `apps/api/huis.json` onder `bediening`: standaard lampen en scènes ja, stekkers en schakelaars nee. Per entity-id `{"bedienbaar": true/false}`. Wat niet bedienbaar is, weigert de API (403), ook bij "alles uit".
+- **"Alles uit" per ruimte** vraagt eerst om bevestiging en zet alleen bedienbare apparaten uit die aan staan.
+- **Echte stand:** na een actie leest de API de stand opnieuw uit HA (tot ±4 s). Verandert er niets, dan meldt de app "Lamp … reageert niet".
+- **Auditlog** in SQLite (`DATA_DIR`, volume `thuis-data`): wie, wanneer, welk apparaat, actie, oude en nieuwe stand, gelukt.
+- **Rate limit:** 20 acties per minuut per gebruiker.
+- **Noodstop:** `BEDIENEN_UIT=true` in `.env` blokkeert alle schrijfacties (503); het scherm toont dan "Bedienen staat uit".
+- **Niet in het logboek van het Overzicht**, en gasten zien niets ervan. De zonnesturing (schaduwmodus) gebruikt deze bediening niet.
+- Lamp aan/uit is neutraal (donker/licht), niet amber: amber is voor de zon.
+
 ## Bouwvolgorde
 
 1. Skelet (monorepo, health-check, CI).

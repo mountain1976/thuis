@@ -76,6 +76,8 @@ export interface HaBronOpties {
   overschrijvingen?: Partial<Entiteiten>;
   /** Gebieden per verdieping en airco per kamer (huis.json). */
   huis?: HuisConfig;
+  /** Of bedienen kan (aan) of met de noodstop is uitgezet (uit). Standaard uit. */
+  bedienen?: 'aan' | 'uit';
   log?: { warn: (obj: object, msg: string) => void };
 }
 
@@ -167,7 +169,12 @@ export class HaBron implements GegevensBron {
       this.haalStates(nu.getTime()),
       this.registers.haal(nu.getTime(), () => lezer.registers!()),
     ]);
-    return { bron: 'live', tijd: nu.toISOString(), ruimtes: apparatenPerGebied(states, reg, this.opties.huis) };
+    return {
+      bron: 'live',
+      tijd: nu.toISOString(),
+      bedienen: this.opties.bedienen ?? 'uit',
+      ruimtes: apparatenPerGebied(states, reg, this.opties.huis),
+    };
   }
 
   /** Stand voor de huisillustratie: licht per verdieping en de airco-balken. Alleen lezen. */
