@@ -25,7 +25,8 @@ ENV NODE_ENV=production \
     APP_VERSION=${APP_VERSION} \
     HOST=0.0.0.0 \
     PORT=3000 \
-    WEB_DIST_DIR=/app/apps/web/dist \n    DATA_DIR=/data
+    WEB_DIST_DIR=/app/apps/web/dist \
+    DATA_DIR=/data
 WORKDIR /app
 # Eigen opslag (SQLite); docker-compose koppelt hier het volume thuis-data aan.
 RUN mkdir -p /data && chown node:node /data
