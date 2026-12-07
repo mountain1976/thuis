@@ -30,8 +30,9 @@ Het volledige design doc (twee tabbladen: ontwerp en programma-opzet) staat in C
 - **Huisillustratie: ramen en airco-balken** (alleen weergave, uit Home Assistant; de app schakelt geen lampen of airco's):
   - **Ramen:** een raam licht warm op als er op die verdieping minstens één lamp aan is, anders donker glas.
     - Beneden: de ramen beneden (groot raam voorgevel, raam rechts, glas in de deur), bij een lamp aan in een gebied van de benedenverdieping (woonkamer, keuken enz.).
-    - Boven: de ramen boven (slaapkamerraam, raam rechts boven, onderste ruit in de zijgevel), bij een lamp aan in de slaapkamer of de hal.
-    - Zolder: de driehoek in de kopgevel (en de ruit in de puntgevel), bij een lamp aan op zolder.
+    - Boven: de ramen boven (slaapkamerraam, raam rechts boven en de onderste ruit van het hoge smalle raam in de linker zijgevel, boven de carport), bij een lamp aan in de slaapkamer of de hal.
+    - Zolder: de bovenste ruit van het hoge smalle raam in de linker zijgevel, bij een lamp aan in het gebied zolder.
+    - De driehoek rechtsboven in de kopgevel is **gevel, geen raam**: die licht nooit op en houdt altijd de gevelkleur.
     - Lampen horen bij een verdieping via hun **HA-gebied** (van de lamp, anders van het apparaat). Welke gebieden bij welke verdieping horen staat in `apps/api/huis.json` (of het bestand in `HUIS_CONFIG`); een gebied toevoegen kan zonder codewijziging. `/api/koppeling` toont welke lampen per verdieping gevonden zijn en welke nergens bij horen.
   - **Airco-balken:** de balk boven het raam beneden is de airco woonkamer, de balk boven het slaapkamerraam de airco slaapkamer. Oranje = verwarmen, blauw = koelen, uit of geen airco = geen balk. Bepaald uit `hvac_action` (heating/cooling) van de climate-entiteit, met `hvac_mode` (heat/cool) als terugval. De climate-entiteit per kamer staat in `huis.json` (`aircos`); zolang daar `null` staat (de Daikins zijn er nog niet), is er geen balk.
   - **Beweging:** ramen lichten zacht op; bij `prefers-reduced-motion` zonder overgang.

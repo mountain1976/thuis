@@ -23,6 +23,22 @@ describe('huisillustratie: ramen en airco-balken', () => {
     expect(container.querySelectorAll('.airco-woonkamer, .airco-slaapkamer')).toHaveLength(2);
   });
 
+  it('de driehoek in de kopgevel is gevel en licht nooit op; het zolderraam is de bovenste ruit van het hoge zijraam', () => {
+    const { container } = render(
+      <HuisIllustratie stroom={STROOM} aircos={[]} huis={{ ...HUIS_ONBEKEND, licht: { beneden: true, boven: true, zolder: true } }} />,
+    );
+    const driehoek = [...container.querySelectorAll('polygon')].filter(
+      (p) => p.getAttribute('points') === '166.7,-21.0 113.4,9.8 140.0,-54.4',
+    );
+    expect(driehoek).toHaveLength(1);
+    expect(driehoek[0]!.getAttribute('fill')).toContain('wallF');
+    expect(driehoek[0]!.getAttribute('class')).toBeNull();
+    const zolder = [...container.querySelectorAll('.raam-zolder')].map((p) => p.getAttribute('points'));
+    expect(zolder).toEqual(['-135.3,12.1 -121.9,19.8 -121.9,-17.6 -135.3,-25.3']);
+    const boven = [...container.querySelectorAll('.raam-boven')].map((p) => p.getAttribute('points'));
+    expect(boven).toContain('-135.3,64.9 -121.9,72.6 -121.9,37.4 -135.3,29.7');
+  });
+
   it('zonder stand of bij onbekend: alles donker, geen balken', () => {
     expect(huisClasses(undefined)).toEqual([]);
     expect(huisClasses(HUIS_ONBEKEND)).toEqual([]);
