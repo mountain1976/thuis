@@ -167,6 +167,22 @@ describe('entiteiten zoeken', () => {
     expect(m.nettoW).toBeCloseTo(1554 - 312);
   });
 
+  it('neemt voor een kamer nooit de buitentemperatuur van de thermostaat', () => {
+    const t = (id: string, naam: string) => s(id, '10', { device_class: 'temperature', friendly_name: naam });
+    const e = zoekEntiteiten([
+      t('sensor.woonkamer_atag_thermostat_outside_temperature', 'Woonkamer Atag Thermostat Outside temperature'),
+      t('sensor.woonkamer_atag_thermostat_temperature', 'Woonkamer Atag Thermostat Temperature'),
+      t('sensor.woonkamer_weather_station_temperature', 'Woonkamer Weather Station Temperatuur'),
+      s('sensor.woonkamer_weather_station_humidity', '48', { device_class: 'humidity' }),
+      s('sensor.woonkamer_weather_station_carbon_dioxide', '640', { device_class: 'carbon_dioxide' }),
+      t('sensor.slaapkamer_additional_indoor_module_temperature', 'Slaapkamer Temperatuur'),
+      s('sensor.slaapkamer_additional_indoor_module_humidity', '55', { device_class: 'humidity' }),
+    ]);
+    expect(e.woonkamerTemperatuur).toBe('sensor.woonkamer_weather_station_temperature');
+    expect(e.slaapkamerTemperatuur).toBe('sensor.slaapkamer_additional_indoor_module_temperature');
+    expect(e.buitenTemperatuur).toBe('sensor.woonkamer_atag_thermostat_outside_temperature');
+  });
+
   it('leest overschrijvingen en weigert onzin', () => {
     expect(leesOverschrijvingen('{"zonVermogen":"sensor.x"}', 'sensor.a, sensor.b')).toEqual({
       zonVermogen: 'sensor.x',

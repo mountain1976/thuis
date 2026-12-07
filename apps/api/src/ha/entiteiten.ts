@@ -101,9 +101,26 @@ function lijstOf(gevonden: string[], terugval: string[]): string[] {
 
 const omvormer = of(id(/^sensor\.inverter_/), naam(/^inverter\b/i));
 
-function kamer(states: HaState[], woord: string, c: string): string | undefined {
-  const re = new RegExp(woord, 'i');
-  return eerste(states, sensor, klasse(c), of(id(re), naam(re)));
+const buitenWoord = /buiten|outdoor|outside/i;
+
+function kamer(states: HaState[], kamerWoord: string, c: string): string | undefined {
+  const re = new RegExp(kamerWoord, 'i');
+  return eerste(states, sensor, klasse(c), of(id(re), naam(re)), niet(woord(buitenWoord)));
+}
+
+/**
+ * Binnentemperatuur van een kamer. Nooit een buitensensor (de Atag-thermostaat in de
+ * woonkamer meldt ook "outside_temperature"). Liefst dezelfde module als vocht of CO₂
+ * (Netatmo), dan een andere temperatuursensor in die kamer.
+ */
+function kamerTemperatuur(states: HaState[], woordKamer: string, ...zelfdeModule: (string | undefined)[]): string | undefined {
+  for (const ander of zelfdeModule) {
+    const module = ander?.replace(/_(humidity|carbon_dioxide|co2|vochtigheid)$/, '');
+    if (!module || module === ander) continue;
+    const t = eerste(states, sensor, klasse('temperature'), (s) => s.entity_id.startsWith(`${module}_`), niet(woord(buitenWoord)));
+    if (t) return t;
+  }
+  return kamer(states, woordKamer, 'temperature');
 }
 
 /** Zoekt de entiteiten in de lijst met states. */
@@ -113,6 +130,11 @@ export function zoekEntiteiten(states: HaState[]): Entiteiten {
     .map((p) => states.find((s) => s.entity_id === `${p}_energy_production_today` || s.entity_id === `${p}_energy_today`))
     .filter((s): s is HaState => Boolean(s))
     .map((s) => s.entity_id);
+
+  const woonkamerVocht = kamer(states, 'woonkamer|living', 'humidity');
+  const woonkamerCo2 = kamer(states, 'woonkamer|living', 'carbon_dioxide');
+  const slaapkamerVocht = kamer(states, 'slaapkamer|bedroom', 'humidity');
+  const slaapkamerCo2 = kamer(states, 'slaapkamer|bedroom', 'carbon_dioxide');
 
   return {
     zonVermogen:
@@ -138,13 +160,13 @@ export function zoekEntiteiten(states: HaState[]): Entiteiten {
     gas: eerste(states, sensor, klasse('gas'), of(id(/gas_meter|gas_consumption/), naam(/gas/i))),
     panelen,
     panelenEnergie,
-    woonkamerTemperatuur: kamer(states, 'woonkamer|living', 'temperature'),
-    woonkamerVocht: kamer(states, 'woonkamer|living', 'humidity'),
-    woonkamerCo2: kamer(states, 'woonkamer|living', 'carbon_dioxide'),
-    slaapkamerTemperatuur: kamer(states, 'slaapkamer|bedroom', 'temperature'),
-    slaapkamerVocht: kamer(states, 'slaapkamer|bedroom', 'humidity'),
-    slaapkamerCo2: kamer(states, 'slaapkamer|bedroom', 'carbon_dioxide'),
-    buitenTemperatuur: kamer(states, 'buiten|outdoor|outside', 'temperature'),
+    woonkamerTemperatuur: kamerTemperatuur(states, 'woonkamer|living', woonkamerVocht, woonkamerCo2),
+    woonkamerVocht,
+    woonkamerCo2,
+    slaapkamerTemperatuur: kamerTemperatuur(states, 'slaapkamer|bedroom', slaapkamerVocht, slaapkamerCo2),
+    slaapkamerVocht,
+    slaapkamerCo2,
+    buitenTemperatuur: eerste(states, sensor, klasse('temperature'), woord(buitenWoord)),
     weer: eerste(states, domein('weather')),
     cv: eerste(states, domein('climate'), of(id(/atag/), naam(/atag/i))),
   };
