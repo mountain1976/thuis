@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { GasKaart } from '../onderdelen/Gas';
 import {
   EINDE_SALDERING,
   TARIEVEN,
@@ -7,6 +8,7 @@ import {
   teruglevertarief,
   type Energie as EnergieData,
   type EnergieUur,
+  type Gas,
 } from '@thuis/shared';
 import { formatDagLang, formatEuro, formatKw, formatKwh, formatProcent, hoofdletter } from '../format';
 import { HuisIllustratie } from '../onderdelen/HuisIllustratie';
@@ -27,7 +29,7 @@ const PERIODES: { id: Periode; lang: string; kort: string }[] = [
 const PERIODE_LATER = 'Week, maand en jaar komen met de historie uit Home Assistant.';
 const MAAND_LETTERS = ['j', 'f', 'm', 'a', 'm', 'j', 'j', 'a', 's', 'o', 'n', 'd'];
 
-export function Energie({ nu, status }: { nu: Date; status: Laadstatus<EnergieData> }) {
+export function Energie({ nu, status, gas }: { nu: Date; status: Laadstatus<EnergieData>; gas?: Laadstatus<Gas> }) {
   const [periode, setPeriode] = useState<Periode>('dag');
   const data = 'data' in status ? status.data : undefined;
 
@@ -82,6 +84,7 @@ export function Energie({ nu, status }: { nu: Date; status: Laadstatus<EnergieDa
           </div>
         </>
       )}
+      {gas && <GasKaart status={gas} />}
     </>
   );
 }

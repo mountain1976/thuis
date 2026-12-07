@@ -1886,3 +1886,32 @@ dd {
 .cv-terug {
   margin-left: 8px;
 }
+
+/* ---------- Gas (Energie): neutraal, gas is niet alleen verwarmen ---------- */
+
+.gas-kaart {
+  gap: 12px;
+}
+
+.gas-staven {
+  gap: 3px;
+}
+
+.gas-staven .staaf-kolom span {
+  min-height: 14px;
+  white-space: nowrap;
+}
+
+.staaf-gas {
+  background: var(--huis);
+}
+
+.douche {
+  border-top: 1px solid var(--lijn);
+  padding-top: 10px;
+}
+
+.douche ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
