@@ -71,11 +71,56 @@ function alle(states: HaState[], ...filters: Filter[]): string[] {
 const sensor = domein('sensor');
 const envoy = of(id(/^sensor\.envoy_/), naam(/^envoy\b/i));
 const meter = of(id(/electricity_meter|dsmr|p1_meter/), naam(/electricity meter|elektriciteitsmeter|p1/i));
+/**
+ * P1-meter (DSMR). Herkenning op apparaat (meter), device_class en woorden in id of naam,
+ * Engels en Nederlands. Let op: "productie"/"geproduceerd" is teruglevering aan het net,
+ * niet de zonne-opbrengst (die komt van de Envoy). Fasesensoren tellen niet mee.
+ */
+const fase = of(id(/phase|fase|_l[123](_|$)/), naam(/phase|fase|\bL[123]\b/i));
+const woord = (re: RegExp): Filter => of(id(re), naam(re));
+const afnameWoord = /consumption|delivered|electricity_used|verbruik/i;
+const terugWoord = /production|returned|productie|geproduceerd/i;
+const tarief = /tarif|tariff|tarief/i;
+const vermogenWoord = /power|vermogen/i;
+
+/** Vaste DSMR-id's (Nederlandse namen) als terugval als de herkenning niets vindt. */
+export const P1_TERUGVAL = {
+  netAfnameVermogen: 'sensor.electricity_meter_verbruikt_vermogen',
+  netTerugVermogen: 'sensor.electricity_meter_geproduceerd_vermogen',
+  netAfnameEnergie: ['sensor.electricity_meter_energieverbruik_tarief_1', 'sensor.electricity_meter_energieverbruik_tarief_2'],
+  netTerugEnergie: ['sensor.electricity_meter_energieproductie_tarief_1', 'sensor.electricity_meter_energieproductie_tarief_2'],
+} as const;
+
+function bestaand(states: HaState[], ids: readonly string[]): string[] {
+  return ids.filter((x) => states.some((s) => s.entity_id === x));
+}
+
+function lijstOf(gevonden: string[], terugval: string[]): string[] {
+  return gevonden.length > 0 ? gevonden : terugval;
+}
+
 const omvormer = of(id(/^sensor\.inverter_/), naam(/^inverter\b/i));
 
-function kamer(states: HaState[], woord: string, c: string): string | undefined {
-  const re = new RegExp(woord, 'i');
-  return eerste(states, sensor, klasse(c), of(id(re), naam(re)));
+const buitenWoord = /buiten|outdoor|outside/i;
+
+function kamer(states: HaState[], kamerWoord: string, c: string): string | undefined {
+  const re = new RegExp(kamerWoord, 'i');
+  return eerste(states, sensor, klasse(c), of(id(re), naam(re)), niet(woord(buitenWoord)));
+}
+
+/**
+ * Binnentemperatuur van een kamer. Nooit een buitensensor (de Atag-thermostaat in de
+ * woonkamer meldt ook "outside_temperature"). Liefst dezelfde module als vocht of CO₂
+ * (Netatmo), dan een andere temperatuursensor in die kamer.
+ */
+function kamerTemperatuur(states: HaState[], woordKamer: string, ...zelfdeModule: (string | undefined)[]): string | undefined {
+  for (const ander of zelfdeModule) {
+    const module = ander?.replace(/_(humidity|carbon_dioxide|co2|vochtigheid)$/, '');
+    if (!module || module === ander) continue;
+    const t = eerste(states, sensor, klasse('temperature'), (s) => s.entity_id.startsWith(`${module}_`), niet(woord(buitenWoord)));
+    if (t) return t;
+  }
+  return kamer(states, woordKamer, 'temperature');
 }
 
 /** Zoekt de entiteiten in de lijst met states. */
@@ -86,6 +131,11 @@ export function zoekEntiteiten(states: HaState[]): Entiteiten {
     .filter((s): s is HaState => Boolean(s))
     .map((s) => s.entity_id);
 
+  const woonkamerVocht = kamer(states, 'woonkamer|living', 'humidity');
+  const woonkamerCo2 = kamer(states, 'woonkamer|living', 'carbon_dioxide');
+  const slaapkamerVocht = kamer(states, 'slaapkamer|bedroom', 'humidity');
+  const slaapkamerCo2 = kamer(states, 'slaapkamer|bedroom', 'carbon_dioxide');
+
   return {
     zonVermogen:
       eerste(states, sensor, envoy, klasse('power'), id(/current_power_production|power_production$/)) ??
@@ -93,20 +143,30 @@ export function zoekEntiteiten(states: HaState[]): Entiteiten {
     zonEnergie:
       eerste(states, sensor, envoy, klasse('energy'), id(/lifetime_energy_production/)) ??
       eerste(states, sensor, envoy, klasse('energy'), id(/energy_production_today/)),
-    netAfnameVermogen: eerste(states, sensor, meter, klasse('power'), id(/power_consumption$|power_delivered$/)),
-    netTerugVermogen: eerste(states, sensor, meter, klasse('power'), id(/power_production$|power_returned$/)),
-    netAfnameEnergie: alle(states, sensor, meter, klasse('energy'), id(/energy_consumption_tarif_\d|electricity_used_tariff_\d/)),
-    netTerugEnergie: alle(states, sensor, meter, klasse('energy'), id(/energy_production_tarif_\d|electricity_returned_tariff_\d/)),
+    netAfnameVermogen:
+      eerste(states, sensor, meter, klasse('power'), niet(fase), woord(vermogenWoord), woord(afnameWoord)) ??
+      bestaand(states, [P1_TERUGVAL.netAfnameVermogen])[0],
+    netTerugVermogen:
+      eerste(states, sensor, meter, klasse('power'), niet(fase), woord(vermogenWoord), woord(terugWoord)) ??
+      bestaand(states, [P1_TERUGVAL.netTerugVermogen])[0],
+    netAfnameEnergie: lijstOf(
+      alle(states, sensor, meter, klasse('energy'), woord(tarief), woord(afnameWoord)),
+      bestaand(states, P1_TERUGVAL.netAfnameEnergie),
+    ),
+    netTerugEnergie: lijstOf(
+      alle(states, sensor, meter, klasse('energy'), woord(tarief), woord(terugWoord)),
+      bestaand(states, P1_TERUGVAL.netTerugEnergie),
+    ),
     gas: eerste(states, sensor, klasse('gas'), of(id(/gas_meter|gas_consumption/), naam(/gas/i))),
     panelen,
     panelenEnergie,
-    woonkamerTemperatuur: kamer(states, 'woonkamer|living', 'temperature'),
-    woonkamerVocht: kamer(states, 'woonkamer|living', 'humidity'),
-    woonkamerCo2: kamer(states, 'woonkamer|living', 'carbon_dioxide'),
-    slaapkamerTemperatuur: kamer(states, 'slaapkamer|bedroom', 'temperature'),
-    slaapkamerVocht: kamer(states, 'slaapkamer|bedroom', 'humidity'),
-    slaapkamerCo2: kamer(states, 'slaapkamer|bedroom', 'carbon_dioxide'),
-    buitenTemperatuur: kamer(states, 'buiten|outdoor|outside', 'temperature'),
+    woonkamerTemperatuur: kamerTemperatuur(states, 'woonkamer|living', woonkamerVocht, woonkamerCo2),
+    woonkamerVocht,
+    woonkamerCo2,
+    slaapkamerTemperatuur: kamerTemperatuur(states, 'slaapkamer|bedroom', slaapkamerVocht, slaapkamerCo2),
+    slaapkamerVocht,
+    slaapkamerCo2,
+    buitenTemperatuur: eerste(states, sensor, klasse('temperature'), woord(buitenWoord)),
     weer: eerste(states, domein('weather')),
     cv: eerste(states, domein('climate'), of(id(/atag/), naam(/atag/i))),
   };

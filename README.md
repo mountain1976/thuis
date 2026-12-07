@@ -28,6 +28,27 @@ npm ci
 npm run build -w @thuis/shared   # de API gebruikt de gebouwde versie van packages/shared
 ```
 
+Let op: er is **geen** `npm run dev`. Gebruik `npm run dev:api` en `npm run dev:web`.
+
+#### Op de achtergrond starten (beide in één keer)
+
+Vanuit PowerShell in de map `thuis` (na de eenmalige stap hierboven). Dit opent twee
+geminimaliseerde vensters, "thuis API :3000" en "thuis web :5173":
+
+```powershell
+Start-Process pwsh -WorkingDirectory . -WindowStyle Minimized -ArgumentList '-NoExit','-Command','$Host.UI.RawUI.WindowTitle=''thuis API :3000''; $env:CF_ACCESS_ENABLED=''false''; npm run dev:api'
+Start-Process pwsh -WorkingDirectory . -WindowStyle Minimized -ArgumentList '-NoExit','-Command','$Host.UI.RawUI.WindowTitle=''thuis web :5173''; npm run dev:web'
+```
+
+Stoppen: sluit die twee vensters, of stop wat er op de poorten luistert:
+
+```powershell
+Get-NetTCPConnection -LocalPort 3000,5173 -State Listen -ErrorAction SilentlyContinue |
+  ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+```
+
+#### In twee eigen vensters
+
 Terminal 1, de API op http://localhost:3000:
 
 ```powershell
@@ -52,6 +73,8 @@ telefoonweergave met de tabbalk onderaan (in Chrome: F12 en dan Ctrl+Shift+M).
   uit en herstart de API (Ctrl+C, `npm run dev:api`). De web-app gebruikt de bron direct en ververst meteen.
 - De gastweergave zie je lokaal niet, omdat je met de controle uit altijd beheerder bent.
 - Stoppen: Ctrl+C in beide vensters.
+- Handige adressen: http://localhost:5173 (app), http://localhost:3000/api/health,
+  http://localhost:3000/api/overzicht. Zonder `HA_URL`/`HA_TOKEN` in dat venster zie je voorbeelddata.
 
 Met Docker:
 
