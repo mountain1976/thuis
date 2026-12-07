@@ -16,6 +16,8 @@ export interface Meting {
   nettoW: number;
   buitenC: number | null;
   kamerC: Record<KamerId, number | null>;
+  /** Verwachte zonne-opwek komende uren (kWh); weegt mee in de uitleg, niet in de beslissing. */
+  verwachtKomendKwh?: number | null;
 }
 
 export interface AircoToestand {
@@ -100,6 +102,12 @@ export function beslis(
   const s = seizoen(meting.buitenC, r);
   const gem = venster.gemiddeldNettoW;
   const minuutVenster = `${r.gemiddeldOverMinuten} min gem.`;
+  const verwachting =
+    meting.verwachtKomendKwh === undefined
+      ? ''
+      : meting.verwachtKomendKwh === null
+        ? ', verwachting nog niet beschikbaar'
+        : `, verwachting komende 2 uur ${meting.verwachtKomendKwh.toLocaleString('nl-NL', { maximumFractionDigits: 1 })} kWh`;
 
   const kanUit = (k: KamerId) => minuten(airco[k].sinds, nu) >= r.minimaalAanMinuten;
   const kanAan = (k: KamerId) => minuten(airco[k].sinds, nu) >= r.minimaalUitMinuten;
@@ -142,7 +150,7 @@ export function beslis(
     const wkDrempel = r.ruimtes.woonkamer.startOverschotW;
     if (!wk.aan && !wkOpDoel && meting.kamerC.woonkamer !== null && gem > wkDrempel && kanAan('woonkamer')) {
       const extra = wkDoel !== doel('woonkamer', s, 23, r) ? `, vóór ${r.extraVoorUur}:00 ${r.extraGradenVoorAvond}° extra` : '';
-      start('woonkamer', s, wkDoel, `overschot ${w(gem)} > ${w(wkDrempel)} (${minuutVenster})${extra}`);
+      start('woonkamer', s, wkDoel, `overschot ${w(gem)} > ${w(wkDrempel)} (${minuutVenster})${extra}${verwachting}`);
     } else {
       const sk = airco.slaapkamer;
       const skDoel = doel('slaapkamer', s, meting.uur, r);
@@ -155,7 +163,7 @@ export function beslis(
         gem > skDrempel &&
         kanAan('slaapkamer')
       ) {
-        start('slaapkamer', s, skDoel, `restruimte ${w(gem)} > ${w(skDrempel)} (${minuutVenster})`);
+        start('slaapkamer', s, skDoel, `restruimte ${w(gem)} > ${w(skDrempel)} (${minuutVenster})${verwachting}`);
       }
     }
   }

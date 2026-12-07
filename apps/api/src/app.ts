@@ -13,6 +13,7 @@ import { HaBron } from './ha/bron.js';
 import { Auditlog } from './bediening/audit.js';
 import { Bediening } from './bediening/bediening.js';
 import { HaSchakelClient } from './bediening/schakelclient.js';
+import { ZonOpslag } from './ha/verwachting.js';
 import { openOpslag } from './opslag.js';
 import { auditRoutes, bedieningRoutes } from './routes/bediening.js';
 import { metRegelaar } from './regelaar/bron.js';
@@ -58,18 +59,20 @@ export async function buildApp({
     // Eén verbinding. HaBron ziet alleen de lees-kant (HaLezer); schakelen kan alleen via
     // Bediening, met de whitelist van services en de opt-in uit huis.json.
     const client = new HaSchakelClient(config.ha.url, config.ha.token, app.log);
+    // Eigen opslag (SQLite): verwachting naast de werkelijke opbrengst en het auditlog.
+    const db = openOpslag(config.dataDir);
+    app.addHook('onClose', async () => db.close());
     ha = new HaBron({
       lezer: client,
       overschrijvingen: config.ha.overschrijvingen,
       huis: config.huis,
       bedienen: config.bedienenUit ? 'uit' : 'aan',
+      zonOpslag: new ZonOpslag(db),
       log: app.log,
     });
     app.addHook('onClose', async () => client.close());
     app.log.info({ haUrl: config.ha.url }, 'Gegevens live uit Home Assistant');
 
-    const db = openOpslag(config.dataDir);
-    app.addHook('onClose', async () => db.close());
     audit = new Auditlog(db);
     bediening = new Bediening({ lezer: client, schakelaar: client, audit, huis: config.huis, uit: config.bedienenUit });
     if (config.bedienenUit) app.log.warn('Bedienen staat UIT (BEDIENEN_UIT=true): alle schrijfacties worden geweigerd.');

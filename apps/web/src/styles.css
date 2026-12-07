@@ -1664,7 +1664,6 @@ dd {
   border: 1px solid var(--rand);
 }
 
-
 .ruimte-uit {
   border-top: 1px solid var(--lijn);
   padding-top: 10px;
@@ -1673,4 +1672,9 @@ dd {
 
 .bevestig p {
   margin: 0 0 8px;
+}
+
+/* Geen verwachting (Forecast.Solar): tekst in plaats van een getal, nooit 0. */
+.cijfer-leeg {
+  margin-top: 6px;
 }

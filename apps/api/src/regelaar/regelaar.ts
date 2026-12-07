@@ -14,6 +14,8 @@ export interface RegelaarMeting {
   nettoW: number;
   buitenC: number | null;
   kamerC: Record<KamerId, number | null>;
+  /** Verwachte zonne-opwek in de komende uren (kWh, Forecast.Solar); null = geen verwachting. */
+  verwachtKomendeUrenKwh?: number | null;
 }
 
 export interface RegelaarOpties {
@@ -78,7 +80,7 @@ export class SchaduwRegelaar {
 
     const uitkomst = beslis(
       this.toestand,
-      { moment: nu, uur: nlDelen(nu).uur, nettoW: m.nettoW - virtueel, buitenC: m.buitenC, kamerC: m.kamerC },
+      { moment: nu, uur: nlDelen(nu).uur, nettoW: m.nettoW - virtueel, buitenC: m.buitenC, kamerC: m.kamerC, verwachtKomendKwh: m.verwachtKomendeUrenKwh ?? null },
       this.venster(t),
       this.regels,
     );
