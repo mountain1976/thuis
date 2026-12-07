@@ -1476,3 +1476,36 @@ dd {
     grid-column: auto;
   }
 }
+
+/* ---------- Gast (App-Gast.dc.html) ---------- */
+
+.gast-label {
+  margin-top: 8px;
+  font-size: 13px;
+  padding: 6px 10px;
+  gap: 6px;
+}
+
+.kaart-donker .zon-gast {
+  font-size: 40px;
+}
+
+.kaart-donker:has(.zon-gast) {
+  gap: 10px;
+}
+
+.gast-rij {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gast-noot {
+  margin: auto 0 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-klein);
+  background: var(--kaart);
+  border: 1px solid var(--rand);
+  font-size: 13px;
+  color: var(--zacht);
+  line-height: 1.5;
+}

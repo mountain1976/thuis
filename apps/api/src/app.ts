@@ -6,6 +6,7 @@ import { createAccessVerifier, registerAccessGuard, type AccessVerifier } from '
 import { registerRolGuard } from './auth/rollen.js';
 import { healthRoutes } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
+import { gastRoutes } from './routes/gast.js';
 import { koppelingRoutes } from './routes/koppeling.js';
 import { schermRoutes } from './routes/schermen.js';
 import { HaBron } from './ha/bron.js';
@@ -78,6 +79,7 @@ export async function buildApp({
         registerRolGuard(protectedApi, { accessCheck, beheerders: config.beheerders });
         await protectedApi.register(meRoutes, { accessCheck });
         await protectedApi.register(schermRoutes, { bron: schermBron });
+        await protectedApi.register(gastRoutes, { bron: schermBron });
         await protectedApi.register(koppelingRoutes, { ha, haUrl: config.ha?.url ?? null });
       });
     },

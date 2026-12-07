@@ -16,6 +16,8 @@ function stubApi(me: MeResponse | number) {
     if (url === '/api/me') return typeof me === 'number' ? new Response('', { status: me }) : Response.json(me);
     if (url === '/api/overzicht') return Response.json(voorbeeldOverzicht(new Date()));
     if (url === '/api/energie') return Response.json(voorbeeldEnergie(new Date()));
+    if (url === '/api/gast')
+      return Response.json({ zonW: 2840, opgewektVandaagKwh: 14.2, ruimtes: [], geldigTot: null });
     return Response.json(health);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -78,7 +80,10 @@ describe('App', () => {
     expect(screen.getByText('Alleen kijken')).toBeTruthy();
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.queryByText('Systeemstatus')).toBeNull();
-    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/overzicht');
+    expect(await screen.findByText('2,84 kW')).toBeTruthy();
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls).toContain('/api/gast');
+    expect(urls).not.toContain('/api/overzicht');
   });
 
   it('toont de melding van de server als Home Assistant niet bereikbaar is', async () => {

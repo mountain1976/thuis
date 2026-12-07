@@ -9,6 +9,7 @@ export * from './overzicht.js';
 export * from './energie.js';
 export * from './zonnesturing.js';
 export * from './klimaat.js';
+export * from './gast.js';
 export * from './voorbeeld/overzicht.js';
 export * from './voorbeeld/energie.js';
 export * from './voorbeeld/klimaat.js';
