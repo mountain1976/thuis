@@ -78,11 +78,19 @@ export interface HaGebied {
 export interface HaApparaat {
   id: string;
   area_id?: string | null;
+  name?: string | null;
+  name_by_user?: string | null;
 }
 export interface HaEntiteitRegel {
   entity_id: string;
   area_id?: string | null;
   device_id?: string | null;
+  name?: string | null;
+  original_name?: string | null;
+  /** config/diagnostic = instelling van een apparaat, geen bedienbaar apparaat. */
+  entity_category?: string | null;
+  hidden_by?: string | null;
+  disabled_by?: string | null;
 }
 export interface HaRegisters {
   gebieden: HaGebied[];

@@ -399,6 +399,8 @@ describe('koppeling in de app', () => {
       entiteiten: null,
       energieBronnen: null,
       huis: null,
+      ruimtes: null,
+      ruimtesFout: null,
     });
   });
 

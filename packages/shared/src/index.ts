@@ -10,6 +10,7 @@ export * from './energie.js';
 export * from './zonnesturing.js';
 export * from './klimaat.js';
 export * from './huis.js';
+export * from './verlichting.js';
 export * from './gast.js';
 export * from './voorbeeld/overzicht.js';
 export * from './voorbeeld/energie.js';
@@ -43,3 +44,4 @@ export interface MeResponse {
   rol: Rol;
   accessCheck: boolean;
 }
+export * from './voorbeeld/verlichting.js';

@@ -1,5 +1,6 @@
 import {
   API_PREFIX,
+  type Verlichting as VerlichtingData,
   type Energie,
   type GastWeergave,
   type HealthResponse,
@@ -33,3 +34,5 @@ export const fetchKlimaat = (signal?: AbortSignal) => haal<Klimaat>('/klimaat', 
 export const fetchLogboek = (signal?: AbortSignal) => haal<LogRegel[]>('/logboek', signal);
 
 export const fetchGast = (signal?: AbortSignal) => haal<GastWeergave>('/gast', signal);
+
+export const fetchVerlichting = (signal?: AbortSignal) => haal<VerlichtingData>('/verlichting', signal);

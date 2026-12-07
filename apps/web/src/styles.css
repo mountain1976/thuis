@@ -1554,3 +1554,85 @@ dd {
     transition: none;
   }
 }
+
+/* ---------- Verlichting (geen ontwerp; kaartstijl van Klimaat en Beheer) ---------- */
+
+.verdieping {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ruimte-kaart {
+  gap: 0;
+}
+
+.apparaat-rij {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--raak);
+  padding: 8px 0;
+  border-top: 1px solid var(--lijn);
+}
+
+.helderheid {
+  margin-top: 6px;
+  height: 4px;
+  width: 120px;
+  max-width: 100%;
+  border-radius: 999px;
+  background: var(--lijn);
+  overflow: hidden;
+}
+
+/* Neutraal: geel/amber is voorbehouden aan de zon. */
+.helderheid > div {
+  height: 100%;
+  background: var(--tekst);
+}
+
+.stand {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.stand-aan {
+  background: var(--tekst);
+  color: #fff;
+}
+
+.stand-uit {
+  background: var(--achtergrond);
+  color: var(--zacht);
+}
+
+.stand-weg {
+  border: 1px dashed var(--rand);
+  color: var(--zacht);
+}
+
+.scenes {
+  border-top: 1px solid var(--lijn);
+  padding-top: 8px;
+}
+
+.scenes ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.scenes li {
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rand);
+}

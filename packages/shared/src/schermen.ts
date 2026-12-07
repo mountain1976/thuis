@@ -32,7 +32,7 @@ export const SCHERMEN: readonly Scherm[] = [
   { id: 'energie', pad: '/energie', titel: 'Energie', inTabbalk: true, rollen: ALLEEN_BEHEERDER },
   { id: 'klimaat', pad: '/klimaat', titel: 'Klimaat', inTabbalk: true, rollen: ALLEEN_BEHEERDER },
   { id: 'zonnesturing', pad: '/zonnesturing', titel: 'Zonnesturing', inTabbalk: false, rollen: ALLEEN_BEHEERDER },
-  { id: 'verlichting', pad: '/verlichting', titel: 'Verlichting', fase: 'fase 2', inTabbalk: false, rollen: ALLEEN_BEHEERDER },
+  { id: 'verlichting', pad: '/verlichting', titel: 'Verlichting', inTabbalk: false, rollen: ALLEEN_BEHEERDER },
   { id: 'logboek', pad: '/logboek', titel: 'Logboek', inTabbalk: false, rollen: ALLEEN_BEHEERDER },
   { id: 'beheer', pad: '/beheer', titel: 'Beheer', inTabbalk: true, rollen: ALLEEN_BEHEERDER },
 ];
