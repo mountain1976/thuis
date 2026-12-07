@@ -128,6 +128,33 @@ Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent 
 - **Bewaard naast de werkelijke opbrengst** in SQLite (`zon_uur`: datum, uur, verwacht, werkelijk), hooguit eens per 5 minuten. De verwachting van een uur ligt vast zodra dat uur begonnen is.
 - **Zonnesturing (schaduwmodus):** bij een (virtuele) start noemt het log de verwachting voor de komende 2 uur, bijvoorbeeld "verwachting komende 2 uur 3 kWh" of "verwachting nog niet beschikbaar". Op de beslissing zelf heeft de verwachting nog geen invloed.
 
+## Binnenlucht (Klimaat: temperatuur, CO2, luchtvochtigheid)
+
+- **Stijl:** het CO2-scherm van Netatmo, maar in de lichte huisstijl. Er is geen apart ontwerp in `docs/design/schermen/`; het blok staat bovenaan Klimaat, boven de airco's.
+- **Buiten** bovenaan: temperatuur en weer (`weather.thuis`).
+- **Per kamer een kaart:**
+  - temperatuur groot bovenaan;
+  - CO2: groot getal in ppm, een balk van 400 tot 2000 (groen → geel → oranje → rood) met een marker, en het label Uitstekend (tot 1000), Let op (1000–1400) of Ventileren (boven 1400);
+  - luchtvochtigheid: een balk van 0 tot 100 % met de comfortband 40–60 % gemarkeerd, en het label Te droog, Goed of Te vochtig;
+  - twee grafieken van 24 uur (gemiddelde per uur uit de HA-statistieken), met de zones als achtergrondbanden.
+- **Drempels** staan in `apps/api/huis.json` → `lucht`. Ze moeten oplopen; anders start de API niet.
+- **Ventileren:** dan staat er bovenaan een zin, bijvoorbeeld "CO2 in de slaapkamer is 1.500 ppm – open een raam." Er gaat geen pushmelding uit.
+- **Kleur is nooit het enige signaal:** bij elk niveau staan een label en een vorm (● ▲ ■ ▼). De balken zijn ook `role="meter"` met tekst.
+- **Uitzondering op de kleurregels, bewust:** de CO2-schaal gebruikt geel, oranje en rood (tokens `--lucht-*`). Dat is alleen in de CO2-balk en de grafiek, met andere tinten dan zon-amber en verwarmen-oranje, en altijd met label.
+- **Geen meting = "geen meting",** nooit 0.
+
+## Cv-ketel (Atag ONE, alleen lezen)
+
+- **Op Klimaat** onder de binnenlucht staat een kaart met:
+  - kamertemperatuur en ingestelde temperatuur (van de climate-entiteit);
+  - of de ketel nu verwarmt (`hvac_action`; oranje = verwarmen, met ▲) en sinds wanneer, of wanneer hij laatst verwarmde;
+  - hoe lang hij vandaag verwarmd heeft;
+  - warm tapwater (water_heater), waterdruk met label, vlam en branderuren.
+- **Tijden** komen uit de HA-geschiedenis van de thermostaat (`history/history_during_period`, alleen lezen) vanaf 00:00 NL.
+- **Entiteiten:** alles van het apparaat van de thermostaat, of van platform `atag`; zonder registers alles met "atag" in de naam. `/api/koppeling` → `atag` toont welke gevonden zijn.
+- **Waterdruk:** onder 1,0 bar "Te laag – bijvullen", 1,0–2,5 bar "Goed", daarboven "Hoog". De waterdruk van het tapwater telt niet mee.
+- **Storingen:** de Atag-integratie van HA heeft geen storingssensor. Zonder die sensor staat er "De Atag-koppeling meldt geen storingen" (we beweren dus niet dat er geen storing is).
+
 ## Bouwvolgorde
 
 1. Skelet (monorepo, health-check, CI).
