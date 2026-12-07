@@ -16,6 +16,7 @@ function stubApi(me: MeResponse | number) {
     if (url === '/api/me') return typeof me === 'number' ? new Response('', { status: me }) : Response.json(me);
     if (url === '/api/overzicht') return Response.json(voorbeeldOverzicht(new Date()));
     if (url === '/api/energie') return Response.json(voorbeeldEnergie(new Date()));
+    if (url === '/api/beheer') return Response.json({ gebruikers: [], beveiliging: [], koppelingen: [] });
     if (url === '/api/gas') return Response.json(voorbeeldGas(new Date()));
     if (url === '/api/gast')
       return Response.json({ zonW: 2840, opgewektVandaagKwh: 14.2, ruimtes: [], geldigTot: null });

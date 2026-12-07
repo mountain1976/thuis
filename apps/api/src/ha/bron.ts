@@ -293,6 +293,13 @@ export class HaBron implements GegevensBron {
     return this.kaart(await this.haalStates(Date.now()));
   }
 
+  /** Gevonden entiteiten en of er een update van Home Assistant klaarstaat (voor Beheer). */
+  async status(): Promise<{ entiteiten: Entiteiten; updateKlaar: boolean }> {
+    const states = await this.haalStates(Date.now());
+    const update = states.find((st) => st.entity_id === 'update.home_assistant_core_update');
+    return { entiteiten: this.kaart(states), updateKlaar: update?.state === 'on' };
+  }
+
   async overzicht(nu: Date): Promise<Overzicht> {
     const t = nu.getTime();
     const states = await this.haalStates(t);

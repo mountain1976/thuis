@@ -6,6 +6,7 @@ import { createAccessVerifier, registerAccessGuard, type AccessVerifier } from '
 import { registerRolGuard } from './auth/rollen.js';
 import { healthRoutes } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
+import { beheerRoutes } from './routes/beheer.js';
 import { gastRoutes } from './routes/gast.js';
 import { koppelingRoutes } from './routes/koppeling.js';
 import { schermRoutes } from './routes/schermen.js';
@@ -112,6 +113,7 @@ export async function buildApp({
         await protectedApi.register(schermRoutes, { bron: schermBron });
         await protectedApi.register(gastRoutes, { bron: schermBron });
         await protectedApi.register(koppelingRoutes, { ha, haUrl: config.ha?.url ?? null });
+        await protectedApi.register(beheerRoutes, { accessCheck, beheerders: config.beheerders, ha });
         await protectedApi.register(bedieningRoutes, { bediening });
         const auditlog = audit;
         await protectedApi.register(auditRoutes, { lijst: () => auditlog?.lijst() ?? [] });

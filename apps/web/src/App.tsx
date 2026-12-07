@@ -1,15 +1,37 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { ROL_LABEL, schermenVoor, type Energie as EnergieData, type Gas as GasData, type Klimaat as KlimaatData, type LogRegel, type MeResponse, type Overzicht as OverzichtData, type Scherm, type Verlichting as VerlichtingData } from '@thuis/shared';
-import { fetchEnergie, fetchGas, fetchGast, fetchKlimaat, fetchLogboek, fetchMe, fetchOverzicht, fetchVerlichting } from './api';
+import {
+  ROL_LABEL,
+  schermenVoor,
+  type Beheer as BeheerData,
+  type Energie as EnergieData,
+  type Gas as GasData,
+  type Klimaat as KlimaatData,
+  type LogRegel,
+  type MeResponse,
+  type Overzicht as OverzichtData,
+  type Scherm,
+  type Verlichting as VerlichtingData,
+} from '@thuis/shared';
+import {
+  fetchBeheer,
+  fetchEnergie,
+  fetchGas,
+  fetchGast,
+  fetchKlimaat,
+  fetchLogboek,
+  fetchMe,
+  fetchOverzicht,
+  fetchVerlichting,
+} from './api';
 import { TabIcoon, ZonLogo } from './onderdelen/Iconen';
 import { ZijbalkOmgeving } from './onderdelen/Omgeving';
+import { Beheer } from './schermen/Beheer';
 import { Energie } from './schermen/Energie';
 import { Gast } from './schermen/Gast';
 import { Klimaat } from './schermen/Klimaat';
 import { Logboek } from './schermen/Logboek';
 import { Overzicht } from './schermen/Overzicht';
 import { Verlichting } from './schermen/Verlichting';
-import { Systeemstatus } from './Systeemstatus';
 import { useNu, usePeriodiek, type Laadstatus } from './usePeriodiek';
 
 /**
@@ -27,6 +49,8 @@ export const ENERGIE_VERVERS_MS = 5_000;
 export const KLIMAAT_VERVERS_MS = 15_000;
 /** Hoe vaak het logboek ververst (alleen als het scherm open is). */
 export const LOGBOEK_VERVERS_MS = 30_000;
+/** Hoe vaak Beheer ververst (alleen als het scherm open is). */
+export const BEHEER_VERVERS_MS = 30_000;
 /** Hoe vaak Verlichting ververst (alleen als het scherm open is). */
 export const VERLICHTING_VERVERS_MS = 5_000;
 /** Hoe vaak het gasverbruik ververst (alleen als Energie open is). */
@@ -105,6 +129,7 @@ function SchermInhoud({
   gas,
   klimaat,
   logboek,
+  beheer,
   verlichting,
   ga,
 }: {
@@ -115,6 +140,7 @@ function SchermInhoud({
   gas: Laadstatus<GasData>;
   klimaat: Laadstatus<KlimaatData>;
   logboek: Laadstatus<LogRegel[]>;
+  beheer: Laadstatus<BeheerData>;
   verlichting: Laadstatus<VerlichtingData>;
   ga: (pad: string) => void;
 }) {
@@ -122,19 +148,16 @@ function SchermInhoud({
   if (scherm.id === 'energie') return <Energie nu={nu} status={energie} gas={gas} />;
   if (scherm.id === 'klimaat') return <Klimaat status={klimaat} ga={ga} />;
   if (scherm.id === 'logboek') return <Logboek status={logboek} />;
+  if (scherm.id === 'beheer') return <Beheer status={beheer} ga={ga} />;
   if (scherm.id === 'verlichting') return <Verlichting status={verlichting} />;
   return (
     <>
       <header className="paginakop">
         <h1>{scherm.titel}</h1>
       </header>
-      {scherm.id === 'beheer' ? (
-        <Systeemstatus />
-      ) : (
-        <section className="kaart">
-          <p className="zacht">Dit scherm wordt gebouwd volgens het ontwerp in docs/design/schermen/.</p>
-        </section>
-      )}
+      <section className="kaart">
+        <p className="zacht">Voor dit scherm is nog geen ontwerp. De zonnesturing staat nu onder Klimaat en Logboek.</p>
+      </section>
     </>
   );
 }
@@ -150,6 +173,7 @@ export function App() {
   const gas = usePeriodiek(fetchGas, GAS_VERVERS_MS, beheerder && pad === '/energie');
   const klimaat = usePeriodiek(fetchKlimaat, KLIMAAT_VERVERS_MS, beheerder && pad === '/klimaat');
   const logboek = usePeriodiek(fetchLogboek, LOGBOEK_VERVERS_MS, beheerder && pad === '/logboek');
+  const beheer = usePeriodiek(fetchBeheer, BEHEER_VERVERS_MS, beheerder && pad === '/beheer');
   const verlichting = usePeriodiek(fetchVerlichting, VERLICHTING_VERVERS_MS, beheerder && pad === '/verlichting');
   const gast = usePeriodiek(fetchGast, GAST_VERVERS_MS, sessie.kind === 'ok' && sessie.me.rol === 'gast');
 
@@ -214,6 +238,7 @@ export function App() {
           klimaat={klimaat}
           logboek={logboek}
           verlichting={verlichting}
+          beheer={beheer}
           ga={ga}
         />
       </main>
