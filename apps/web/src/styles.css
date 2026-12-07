@@ -54,6 +54,12 @@
   --p1: #7fe3c1;
 
   /* Fout */
+  /* Luchtkwaliteitsschaal (CO2): alleen in de CO2-balk en -grafiek, altijd met label en vorm. */
+  --lucht-goed: #2f9e5b;
+  --lucht-matig: #e3c33d;
+  --lucht-let-op: #e58a3a;
+  --lucht-slecht: #c8372d;
+
   --fout: #b42318;
   --fout-licht: #fde8e6;
 
@@ -1640,4 +1646,154 @@ dd {
 /* Geen verwachting (Forecast.Solar): tekst in plaats van een getal, nooit 0. */
 .cijfer-leeg {
   margin-top: 6px;
+}
+
+/* ---------- Binnenlucht (Klimaat): Netatmo-CO2-stijl in de lichte huisstijl ---------- */
+
+.buiten-kaart {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.ventileren-melding {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-klein);
+  border: 1px solid var(--lucht-slecht);
+  background: #fdecea;
+  color: #7a1d16;
+  font-weight: 600;
+}
+
+.lucht-kaart {
+  gap: 14px;
+}
+
+.lucht-temp {
+  font: 600 40px/1 var(--font-kop);
+  letter-spacing: -0.02em;
+}
+
+.lucht-blok {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lucht-kop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.lucht-getal {
+  font: 600 28px/1.1 var(--font-kop);
+}
+
+.lucht-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.co2-uitstekend,
+.vocht-goed {
+  color: var(--groen-tekst);
+}
+
+.co2-let-op,
+.vocht-droog,
+.vocht-vochtig {
+  color: #8a5a00;
+}
+
+.co2-ventileren {
+  color: #9b241b;
+}
+
+.lucht-balk {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  margin-top: 6px;
+}
+
+.vocht-balk {
+  background: var(--lijn);
+}
+
+.comfort-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--groen-licht);
+  border-left: 1px solid var(--lucht-goed);
+  border-right: 1px solid var(--lucht-goed);
+}
+
+.lucht-marker {
+  position: absolute;
+  top: -5px;
+  width: 4px;
+  height: 20px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--tekst);
+  box-shadow: 0 0 0 2px var(--kaart);
+}
+
+.lucht-schaal {
+  position: relative;
+  height: 16px;
+}
+
+.lucht-schaal span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.lucht-schaal span:first-child {
+  transform: none;
+}
+
+.lucht-schaal span:last-child {
+  transform: translateX(-100%);
+}
+
+.lucht-grafiek {
+  margin: 0;
+}
+
+.lucht-grafiek svg {
+  display: block;
+  width: 100%;
+  height: 80px;
+  border-radius: 8px;
+  background: var(--achtergrond);
+}
+
+.zone-goed {
+  fill: var(--lucht-goed);
+  opacity: 0.14;
+}
+
+.zone-let-op {
+  fill: var(--lucht-matig);
+  opacity: 0.2;
+}
+
+.zone-ventileren {
+  fill: var(--lucht-slecht);
+  opacity: 0.14;
+}
+
+.zone-comfort {
+  fill: var(--lucht-goed);
+  opacity: 0.16;
+}
+
+.lucht-lijn {
+  fill: none;
+  stroke: var(--tekst);
+  stroke-width: 2;
 }

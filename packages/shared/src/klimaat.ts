@@ -1,6 +1,7 @@
 /** Gegevens voor het scherm Klimaat (telefoon: App-Woonkamer.dc.html). */
 
 import type { DataBron, KamerId } from './overzicht.js';
+import type { Binnenklimaat } from './lucht.js';
 import type { Regelaarinstellingen } from './zonnesturing.js';
 
 export type AircoModus = 'warm' | 'koel' | 'auto' | 'uit';
@@ -38,4 +39,6 @@ export interface Klimaat {
   regels: Regelaarinstellingen;
   /** True zolang de regelaar alleen rekent en logt. */
   schaduwmodus: boolean;
+  /** Temperatuur, CO2 en luchtvochtigheid per kamer, en buiten (Netatmo, weer). */
+  lucht: Binnenklimaat;
 }

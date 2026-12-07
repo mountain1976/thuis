@@ -1,12 +1,33 @@
 {
   "uitleg": "Koppeling voor de huisillustratie (alleen weergave). verdiepingen: welke Home Assistant-gebieden (naam of id, hoofdletters maken niet uit) bij welke verdieping horen; een lamp die aan is in zo'n gebied laat de ramen van die verdieping oplichten. aircos: climate-entiteit per kamer (null = geen airco, dan geen balk). Wijzig dit bestand en deploy opnieuw, of zet HUIS_CONFIG in .env naar een eigen bestand. /api/koppeling toont welke lampen per verdieping gevonden zijn.",
   "verdiepingen": {
-    "beneden": ["woonkamer", "keuken"],
-    "boven": ["slaapkamer", "hal"],
-    "zolder": ["zolder"]
+    "beneden": [
+      "woonkamer",
+      "keuken"
+    ],
+    "boven": [
+      "slaapkamer",
+      "hal"
+    ],
+    "zolder": [
+      "zolder"
+    ]
   },
   "aircos": {
     "woonkamer": null,
     "slaapkamer": null
+  },
+  "lucht": {
+    "uitleg": "Drempels voor het scherm Klimaat. co2 (ppm): balk van schaalMin tot schaalMax; tot uitstekendTot 'Uitstekend', tot letOpTot 'Let op', daarboven 'Ventileren'. vocht (%): comfortband comfortMin–comfortMax ('Goed'), daaronder 'Te droog', daarboven 'Te vochtig'.",
+    "co2": {
+      "schaalMin": 400,
+      "schaalMax": 2000,
+      "uitstekendTot": 1000,
+      "letOpTot": 1400
+    },
+    "vocht": {
+      "comfortMin": 40,
+      "comfortMax": 60
+    }
   }
 }

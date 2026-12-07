@@ -1,11 +1,14 @@
 import {
   HUIS_ONBEKEND,
+  LUCHT_STANDAARD,
   REGELAAR_STANDAARD,
   aircoBalk,
   bespaardEuro,
   type Energie,
   type HuisStand,
   type Kamer,
+  type KamerLucht,
+  type LuchtUur,
   type KamerId,
   type Klimaat,
   type KlimaatKaart,
@@ -112,6 +115,7 @@ export class HaBron implements GegevensBron {
   private readonly verwachting = new Cache<HaVerwachtingDag[]>(CACHE.verwachting);
   private readonly prefs = new Cache<HaEnergieBronnen>(CACHE.maanden);
   private readonly registers = new Cache<HaRegisters>(CACHE.kamers);
+  private readonly lucht = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.kamers);
   private readonly zonCache = new Cache<HaZonVerwachting | null>(CACHE.verwachting);
   private zonFout: string | null = null;
   private laatstBewaard = 0;
@@ -380,6 +384,7 @@ export class HaBron implements GegevensBron {
       nuC: getal(s(e[`${id}Temperatuur`])),
       vochtigheidProcent: getal(s(e[`${id}Vocht`])),
     });
+    const [weer, lucht] = await Promise.all([this.weer(nu, e, s), this.luchtKamers(nu, e, s)]);
     return {
       bron: 'live',
       tijd: nu.toISOString(),
@@ -387,8 +392,59 @@ export class HaBron implements GegevensBron {
       kamers: [kamer('woonkamer', 'Woonkamer'), kamer('slaapkamer', 'Slaapkamer')],
       regels: REGELAAR_STANDAARD,
       schaduwmodus: true,
+      lucht: {
+        buiten: { buitenC: weer.buitenC, omschrijving: weer.omschrijving, icoon: weer.icoon },
+        kamers: lucht,
+        grenzen: this.opties.huis?.lucht ?? LUCHT_STANDAARD,
+      },
     };
   }
+
+  /** Temperatuur, CO2 en vocht per kamer nu, plus 24 uur gemiddelden per uur (HA-statistieken). */
+  private async luchtKamers(nu: Date, e: Entiteiten, s: (id?: string) => HaState | undefined): Promise<KamerLucht[]> {
+    const kamers = [
+      { id: 'woonkamer' as const, naam: 'Woonkamer' },
+      { id: 'slaapkamer' as const, naam: 'Slaapkamer' },
+    ].map((k) => ({ ...k, temp: e[`${k.id}Temperatuur`], co2: e[`${k.id}Co2`], vocht: e[`${k.id}Vocht`] }));
+    const ids = kamers.flatMap((k) => [k.temp, k.co2, k.vocht]).filter((x): x is string => Boolean(x));
+    let stats: Record<string, HaStatistiekPunt[]> = {};
+    if (ids.length) {
+      try {
+        stats = await this.lucht.haal(nu.getTime(), () =>
+          this.opties.lezer.statistieken({ start: new Date(nu.getTime() - 24 * 3_600_000), ids, periode: 'hour', soorten: ['mean'] }),
+        );
+      } catch (err) {
+        this.opties.log?.warn({ err: (err as Error).message }, 'Verloop van de binnenlucht ophalen mislukt');
+      }
+    }
+    const rond = (n: number | null, d = 0) => (n === null ? null : Math.round(n * 10 ** d) / 10 ** d);
+    return kamers
+      .map((k) => {
+        const uren = new Map<number, LuchtUur>();
+        const vul = (id: string | undefined, veld: 'temperatuurC' | 'co2Ppm' | 'vochtigheidProcent', d: number) => {
+          for (const p of (id && stats[id]) || []) {
+            if (typeof p.mean !== 'number') continue;
+            const t = puntStart(p.start).getTime();
+            const u = uren.get(t) ?? { tijd: new Date(t).toISOString(), temperatuurC: null, co2Ppm: null, vochtigheidProcent: null };
+            u[veld] = rond(p.mean, d);
+            uren.set(t, u);
+          }
+        };
+        vul(k.temp, 'temperatuurC', 1);
+        vul(k.co2, 'co2Ppm', 0);
+        vul(k.vocht, 'vochtigheidProcent', 0);
+        return {
+          kamer: k.id,
+          naam: k.naam,
+          temperatuurC: rond(getal(s(k.temp)), 1),
+          co2Ppm: rond(getal(s(k.co2))),
+          vochtigheidProcent: rond(getal(s(k.vocht))),
+          historie: [...uren.entries()].sort(([a], [b]) => a - b).map(([, u]) => u),
+        };
+      })
+      .filter((k) => k.temperatuurC !== null || k.co2Ppm !== null || k.vochtigheidProcent !== null || k.historie.length > 0);
+  }
+
 
   // ------------------------------------------------------------------ intern
 
