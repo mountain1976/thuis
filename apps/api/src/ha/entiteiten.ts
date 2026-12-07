@@ -71,6 +71,34 @@ function alle(states: HaState[], ...filters: Filter[]): string[] {
 const sensor = domein('sensor');
 const envoy = of(id(/^sensor\.envoy_/), naam(/^envoy\b/i));
 const meter = of(id(/electricity_meter|dsmr|p1_meter/), naam(/electricity meter|elektriciteitsmeter|p1/i));
+/**
+ * P1-meter (DSMR). Herkenning op apparaat (meter), device_class en woorden in id of naam,
+ * Engels en Nederlands. Let op: "productie"/"geproduceerd" is teruglevering aan het net,
+ * niet de zonne-opbrengst (die komt van de Envoy). Fasesensoren tellen niet mee.
+ */
+const fase = of(id(/phase|fase|_l[123](_|$)/), naam(/phase|fase|\bL[123]\b/i));
+const woord = (re: RegExp): Filter => of(id(re), naam(re));
+const afnameWoord = /consumption|delivered|electricity_used|verbruik/i;
+const terugWoord = /production|returned|productie|geproduceerd/i;
+const tarief = /tarif|tariff|tarief/i;
+const vermogenWoord = /power|vermogen/i;
+
+/** Vaste DSMR-id's (Nederlandse namen) als terugval als de herkenning niets vindt. */
+export const P1_TERUGVAL = {
+  netAfnameVermogen: 'sensor.electricity_meter_verbruikt_vermogen',
+  netTerugVermogen: 'sensor.electricity_meter_geproduceerd_vermogen',
+  netAfnameEnergie: ['sensor.electricity_meter_energieverbruik_tarief_1', 'sensor.electricity_meter_energieverbruik_tarief_2'],
+  netTerugEnergie: ['sensor.electricity_meter_energieproductie_tarief_1', 'sensor.electricity_meter_energieproductie_tarief_2'],
+} as const;
+
+function bestaand(states: HaState[], ids: readonly string[]): string[] {
+  return ids.filter((x) => states.some((s) => s.entity_id === x));
+}
+
+function lijstOf(gevonden: string[], terugval: string[]): string[] {
+  return gevonden.length > 0 ? gevonden : terugval;
+}
+
 const omvormer = of(id(/^sensor\.inverter_/), naam(/^inverter\b/i));
 
 function kamer(states: HaState[], woord: string, c: string): string | undefined {
@@ -93,10 +121,20 @@ export function zoekEntiteiten(states: HaState[]): Entiteiten {
     zonEnergie:
       eerste(states, sensor, envoy, klasse('energy'), id(/lifetime_energy_production/)) ??
       eerste(states, sensor, envoy, klasse('energy'), id(/energy_production_today/)),
-    netAfnameVermogen: eerste(states, sensor, meter, klasse('power'), id(/power_consumption$|power_delivered$/)),
-    netTerugVermogen: eerste(states, sensor, meter, klasse('power'), id(/power_production$|power_returned$/)),
-    netAfnameEnergie: alle(states, sensor, meter, klasse('energy'), id(/energy_consumption_tarif_\d|electricity_used_tariff_\d/)),
-    netTerugEnergie: alle(states, sensor, meter, klasse('energy'), id(/energy_production_tarif_\d|electricity_returned_tariff_\d/)),
+    netAfnameVermogen:
+      eerste(states, sensor, meter, klasse('power'), niet(fase), woord(vermogenWoord), woord(afnameWoord)) ??
+      bestaand(states, [P1_TERUGVAL.netAfnameVermogen])[0],
+    netTerugVermogen:
+      eerste(states, sensor, meter, klasse('power'), niet(fase), woord(vermogenWoord), woord(terugWoord)) ??
+      bestaand(states, [P1_TERUGVAL.netTerugVermogen])[0],
+    netAfnameEnergie: lijstOf(
+      alle(states, sensor, meter, klasse('energy'), woord(tarief), woord(afnameWoord)),
+      bestaand(states, P1_TERUGVAL.netAfnameEnergie),
+    ),
+    netTerugEnergie: lijstOf(
+      alle(states, sensor, meter, klasse('energy'), woord(tarief), woord(terugWoord)),
+      bestaand(states, P1_TERUGVAL.netTerugEnergie),
+    ),
     gas: eerste(states, sensor, klasse('gas'), of(id(/gas_meter|gas_consumption/), naam(/gas/i))),
     panelen,
     panelenEnergie,

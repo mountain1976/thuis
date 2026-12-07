@@ -14,7 +14,7 @@ import {
   type HaStatistiekPunt,
   type HaStatistiekVraag,
 } from './client.js';
-import { leesOverschrijvingen, paneelNamen, zoekEntiteiten } from './entiteiten.js';
+import { leesOverschrijvingen, P1_TERUGVAL, paneelNamen, zoekEntiteiten } from './entiteiten.js';
 import { beginJaar, middernacht } from './tijd.js';
 
 const s = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): HaState => ({
@@ -120,6 +120,51 @@ describe('entiteiten zoeken', () => {
     expect(e.buitenTemperatuur).toBe('sensor.buiten_temperature');
     expect(e.weer).toBe('weather.forecast_home');
     expect(e.cv).toBeUndefined();
+  });
+
+  /** DSMR met Nederlandse namen, zoals op CT 101 (december 2026). */
+  const kw = (naam: string) => ({ device_class: 'power', unit_of_measurement: 'kW', friendly_name: naam });
+  const kwh = { device_class: 'energy', unit_of_measurement: 'kWh' };
+  const NL_P1: HaState[] = [
+    s('sensor.electricity_meter_verbruikt_vermogen', '0.312', kw('Electricity Meter Verbruikt vermogen')),
+    s('sensor.electricity_meter_geproduceerd_vermogen', '1.554', kw('Electricity Meter Geproduceerd vermogen')),
+    s('sensor.electricity_meter_verbruikt_vermogen_fase_l1', '0.1', kw('Electricity Meter Verbruikt vermogen fase L1')),
+    s('sensor.electricity_meter_energieverbruik_tarief_1', '4123.4', kwh),
+    s('sensor.electricity_meter_energieverbruik_tarief_2', '3890.1', kwh),
+    s('sensor.electricity_meter_energieproductie_tarief_1', '1502.7', kwh),
+    s('sensor.electricity_meter_energieproductie_tarief_2', '3311.0', kwh),
+    s('sensor.electricity_meter_actief_tarief', '1', { device_class: 'enum' }),
+  ];
+  const metNlP1 = () => [...STATES.filter((x) => !x.entity_id.startsWith('sensor.electricity_meter_')), ...NL_P1];
+
+  it('vindt de P1-meter met Nederlandse namen, zonder fasesensoren of de zon te verwarren', () => {
+    const e = zoekEntiteiten(metNlP1());
+    expect(e.netAfnameVermogen).toBe('sensor.electricity_meter_verbruikt_vermogen');
+    expect(e.netTerugVermogen).toBe('sensor.electricity_meter_geproduceerd_vermogen');
+    expect(e.netAfnameEnergie).toEqual([
+      'sensor.electricity_meter_energieverbruik_tarief_1',
+      'sensor.electricity_meter_energieverbruik_tarief_2',
+    ]);
+    expect(e.netTerugEnergie).toEqual([
+      'sensor.electricity_meter_energieproductie_tarief_1',
+      'sensor.electricity_meter_energieproductie_tarief_2',
+    ]);
+    expect(e.zonVermogen).toBe('sensor.envoy_122300000000_current_power_production');
+  });
+
+  it('valt terug op de vaste DSMR-id’s als device_class ontbreekt', () => {
+    const e = zoekEntiteiten(NL_P1.map((x) => ({ ...x, attributes: {} })));
+    expect(e.netAfnameVermogen).toBe(P1_TERUGVAL.netAfnameVermogen);
+    expect(e.netTerugVermogen).toBe(P1_TERUGVAL.netTerugVermogen);
+    expect(e.netAfnameEnergie).toEqual(P1_TERUGVAL.netAfnameEnergie);
+    expect(e.netTerugEnergie).toEqual(P1_TERUGVAL.netTerugEnergie);
+  });
+
+  it('rekent het overschot van de Nederlandse P1-sensoren om van kW naar W', async () => {
+    const lezer = new NepHa();
+    lezer.states = async () => metNlP1();
+    const m = await new HaBron({ lezer }).meting(NU);
+    expect(m.nettoW).toBeCloseTo(1554 - 312);
   });
 
   it('leest overschrijvingen en weigert onzin', () => {
