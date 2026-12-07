@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { voorbeeldEnergie, voorbeeldOverzicht, type HealthResponse, type MeResponse } from '@thuis/shared';
+import { voorbeeldEnergie, voorbeeldGas, voorbeeldOverzicht, type HealthResponse, type MeResponse } from '@thuis/shared';
 import { App } from './App';
 
 const health: HealthResponse = {
@@ -17,6 +17,9 @@ function stubApi(me: MeResponse | number) {
     if (url === '/api/overzicht') return Response.json(voorbeeldOverzicht(new Date()));
     if (url === '/api/energie') return Response.json(voorbeeldEnergie(new Date()));
     if (url === '/api/beheer') return Response.json({ gebruikers: [], beveiliging: [], koppelingen: [] });
+    if (url === '/api/gas') return Response.json(voorbeeldGas(new Date()));
+    if (url === '/api/gast')
+      return Response.json({ zonW: 2840, opgewektVandaagKwh: 14.2, ruimtes: [], geldigTot: null });
     return Response.json(health);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -36,7 +39,7 @@ describe('App', () => {
     render(<App />);
     const menu = await screen.findByRole('navigation', { name: 'Hoofdmenu' });
     const items = within(menu).getAllByRole('link').map((a) => a.textContent);
-    expect(items).toEqual(['Overzicht', 'Energie', 'Klimaat', 'Zonnesturing', 'Verlichting · fase 2', 'Logboek', 'Beheer']);
+    expect(items).toEqual(['Overzicht', 'Energie', 'Klimaat', 'Zonnesturing', 'Verlichting', 'Logboek', 'Beheer']);
     const tabs = within(screen.getByRole('navigation', { name: 'Tabs' })).getAllByRole('link');
     expect(tabs.map((a) => a.textContent)).toEqual(['Overzicht', 'Energie', 'Klimaat', 'Beheer']);
     expect(screen.getByRole('heading', { level: 1, name: /^Goede(nacht|morgen|middag|navond)$/ })).toBeTruthy();
@@ -79,7 +82,10 @@ describe('App', () => {
     expect(screen.getByText('Alleen kijken')).toBeTruthy();
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(screen.queryByText('Systeemstatus')).toBeNull();
-    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/overzicht');
+    expect(await screen.findByText('2,84 kW')).toBeTruthy();
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls).toContain('/api/gast');
+    expect(urls).not.toContain('/api/overzicht');
   });
 
   it('toont de melding van de server als Home Assistant niet bereikbaar is', async () => {

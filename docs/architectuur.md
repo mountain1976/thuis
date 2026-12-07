@@ -66,9 +66,16 @@ Cloudflare Access staat vóór de hele hostname. Daarnaast controleert de API ze
 | GET | `/api/overzicht` | beheerder | Overzicht: weer, kamers, stroom nu, vandaag, klimaat, zon per uur, panelen, logboek. |
 | GET | `/api/energie` | beheerder | Energie: stromen nu per airco, vandaag, per uur, waar de zon heen ging, per maand, per paneel |
 | GET | `/api/klimaat` | beheerder | Klimaat: airco’s (stand, doel, waarom, overrulen) en de regels van de zonnesturing |
-| GET | `/api/koppeling` | beheerder | Status van de koppeling met Home Assistant en welke entiteit waarvoor gebruikt wordt |
+| GET | `/api/koppeling` | beheerder | Status van de koppeling met Home Assistant, welke entiteit waarvoor gebruikt wordt, de energiebronnen, de lampen per verdieping (`huis`) per gebied de apparaten (`ruimtes`) de zonneverwachting (`zonVerwachting`) en de Atag-entiteiten (`atag`) |
 | GET | `/api/logboek` | beheerder | Logboek van de zonnesturing (nu in het geheugen), nieuwste eerst |
 | GET | `/api/beheer` | beheerder (beheren) | Gebruikers (uit `BEHEERDERS`), beveiliging en koppelingen |
+| GET | `/api/verlichting` | beheerder | Ruimtes (HA-gebieden) met lampen, stekkers, schakelaars en scènes; alleen lezen |
+| GET | `/api/gas` | beheerder | Gas vandaag (m³, €), per uur/dag/week/maand, meterfrequentie en douche-schatting |
+| POST | `/api/bediening` | beheerder | Eén apparaat bedienen: `{apparaat, actie, waarde?}`; whitelist en opt-in in de API |
+| POST | `/api/bediening/ruimte-uit` | beheerder | Alles uit in een ruimte, met `bevestigd: true` |
+| POST | `/api/bediening/cv` | beheerder | Setpoint Atag ONE: `{doelC, bevestigd: true}`, 12–23 °C, stap 0,5 |
+| GET | `/api/auditlog` | beheerder | Laatste 200 schrijfacties (SQLite) |
+| GET | `/api/gast` | iedere rol | Beperkte gastweergave: zon nu, opgewekt vandaag, kamertemperaturen en standen; geen historie, logboek of aanwezigheid |
 
 ## Home Assistant
 

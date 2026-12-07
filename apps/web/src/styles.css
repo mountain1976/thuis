@@ -37,6 +37,8 @@
   --koel: #1f5fd1;
   --koel-licht: #e5edfb;
   --koel-tekst: #1a4ba8;
+  /* Koelen op de donkere huisillustratie (tegenhanger van --warm-fel). */
+  --koel-fel: #5b9cf5;
 
   /* Teruglevering / in orde (groen) */
   --groen: #1e7a46;
@@ -52,6 +54,12 @@
   --p1: #7fe3c1;
 
   /* Fout */
+  /* Luchtkwaliteitsschaal (CO2): alleen in de CO2-balk en -grafiek, altijd met label en vorm. */
+  --lucht-goed: #2f9e5b;
+  --lucht-matig: #e3c33d;
+  --lucht-let-op: #e58a3a;
+  --lucht-slecht: #c8372d;
+
   --fout: #b42318;
   --fout-licht: #fde8e6;
 
@@ -1475,6 +1483,437 @@ dd {
   .span-2 {
     grid-column: auto;
   }
+}
+
+/* ---------- Gast (App-Gast.dc.html) ---------- */
+
+.gast-label {
+  margin-top: 8px;
+  font-size: 13px;
+  padding: 6px 10px;
+  gap: 6px;
+}
+
+.kaart-donker .zon-gast {
+  font-size: 40px;
+}
+
+.kaart-donker:has(.zon-gast) {
+  gap: 10px;
+}
+
+.gast-rij {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gast-noot {
+  margin: auto 0 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-klein);
+  background: var(--kaart);
+  border: 1px solid var(--rand);
+  font-size: 13px;
+  color: var(--zacht);
+  line-height: 1.5;
+}
+
+/* ---------- Huisillustratie: ramen en airco-balken (alleen weergave) ---------- */
+
+/* Een raam licht warm op als er op die verdieping een lamp aan is; anders donker glas. */
+.huis .raam-licht {
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+.huis.licht-beneden .raam-beneden,
+.huis.licht-boven .raam-boven,
+.huis.licht-zolder .raam-zolder {
+  opacity: 1;
+}
+
+/* Het lichtschijnsel op de grond blijft zacht, zoals in het ontwerp. */
+.huis.licht-beneden .raam-schijnsel {
+  opacity: 0.22;
+}
+
+/* Airco-balk: alleen bij verwarmen (oranje) of koelen (blauw). */
+.huis .airco-balk {
+  display: none;
+}
+
+.huis.airco-woonkamer-verwarmen .airco-woonkamer,
+.huis.airco-slaapkamer-verwarmen .airco-slaapkamer {
+  display: inline;
+  fill: var(--warm-fel);
+}
+
+.huis.airco-woonkamer-koelen .airco-woonkamer,
+.huis.airco-slaapkamer-koelen .airco-slaapkamer {
+  display: inline;
+  fill: var(--koel-fel);
+}
+
+/* Oplichten zonder overgang bij prefers-reduced-motion. */
+@media (prefers-reduced-motion: reduce) {
+  .huis .raam-licht {
+    transition: none;
+  }
+}
+
+/* ---------- Verlichting (geen ontwerp; kaartstijl van Klimaat en Beheer) ---------- */
+
+.verdieping {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ruimte-kaart {
+  gap: 0;
+}
+
+.apparaat-rij {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--raak);
+  padding: 8px 0;
+  border-top: 1px solid var(--lijn);
+}
+
+.helderheid {
+  margin-top: 6px;
+  height: 4px;
+  width: 120px;
+  max-width: 100%;
+  border-radius: 999px;
+  background: var(--lijn);
+  overflow: hidden;
+}
+
+/* Neutraal: geel/amber is voorbehouden aan de zon. */
+.helderheid > div {
+  height: 100%;
+  background: var(--tekst);
+}
+
+.stand {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.stand-aan {
+  background: var(--tekst);
+  color: #fff;
+}
+
+.stand-uit {
+  background: var(--achtergrond);
+  color: var(--zacht);
+}
+
+.stand-weg {
+  border: 1px dashed var(--rand);
+  color: var(--zacht);
+}
+
+.scenes {
+  border-top: 1px solid var(--lijn);
+  padding-top: 8px;
+}
+
+.scenes ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+
+/* Bedienen (alleen beheerders). Neutraal: aan = donker, uit = licht. */
+.schakel {
+  align-self: center;
+  min-width: 64px;
+}
+
+.schakel-aan {
+  background: var(--tekst);
+  border-color: var(--tekst);
+  color: #fff;
+}
+
+.schuif {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  max-width: 260px;
+}
+
+.schuif input[type='range'] {
+  width: 100%;
+  min-height: var(--raak);
+  accent-color: var(--tekst);
+}
+
+.scene-label {
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rand);
+}
+
+.ruimte-uit {
+  border-top: 1px solid var(--lijn);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.bevestig p {
+  margin: 0 0 8px;
+}
+
+/* Geen verwachting (Forecast.Solar): tekst in plaats van een getal, nooit 0. */
+.cijfer-leeg {
+  margin-top: 6px;
+}
+
+/* ---------- Binnenlucht (Klimaat): Netatmo-CO2-stijl in de lichte huisstijl ---------- */
+
+.buiten-kaart {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.ventileren-melding {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-klein);
+  border: 1px solid var(--lucht-slecht);
+  background: #fdecea;
+  color: #7a1d16;
+  font-weight: 600;
+}
+
+.lucht-kaart {
+  gap: 14px;
+}
+
+.lucht-temp {
+  font: 600 40px/1 var(--font-kop);
+  letter-spacing: -0.02em;
+}
+
+.lucht-blok {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lucht-kop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.lucht-getal {
+  font: 600 28px/1.1 var(--font-kop);
+}
+
+.lucht-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.co2-uitstekend,
+.vocht-goed {
+  color: var(--groen-tekst);
+}
+
+.co2-let-op,
+.vocht-droog,
+.vocht-vochtig {
+  color: #8a5a00;
+}
+
+.co2-ventileren {
+  color: #9b241b;
+}
+
+.lucht-balk {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  margin-top: 6px;
+}
+
+.vocht-balk {
+  background: var(--lijn);
+}
+
+.comfort-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--groen-licht);
+  border-left: 1px solid var(--lucht-goed);
+  border-right: 1px solid var(--lucht-goed);
+}
+
+.lucht-marker {
+  position: absolute;
+  top: -5px;
+  width: 4px;
+  height: 20px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--tekst);
+  box-shadow: 0 0 0 2px var(--kaart);
+}
+
+.lucht-schaal {
+  position: relative;
+  height: 16px;
+}
+
+.lucht-schaal span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.lucht-schaal span:first-child {
+  transform: none;
+}
+
+.lucht-schaal span:last-child {
+  transform: translateX(-100%);
+}
+
+.lucht-grafiek {
+  margin: 0;
+}
+
+.lucht-grafiek svg {
+  display: block;
+  width: 100%;
+  height: 80px;
+  border-radius: 8px;
+  background: var(--achtergrond);
+}
+
+.zone-goed {
+  fill: var(--lucht-goed);
+  opacity: 0.14;
+}
+
+.zone-let-op {
+  fill: var(--lucht-matig);
+  opacity: 0.2;
+}
+
+.zone-ventileren {
+  fill: var(--lucht-slecht);
+  opacity: 0.14;
+}
+
+.zone-comfort {
+  fill: var(--lucht-goed);
+  opacity: 0.16;
+}
+
+.lucht-lijn {
+  fill: none;
+  stroke: var(--tekst);
+  stroke-width: 2;
+}
+
+/* ---------- Cv-ketel (Atag ONE), alleen lezen ---------- */
+
+.cv-cijfers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cv-lijst {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cv-lijst > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--lijn);
+}
+
+.cv-lijst dt {
+  color: var(--zacht);
+}
+
+.cv-lijst dd {
+  margin: 0;
+  text-align: right;
+}
+
+.tekst-ok {
+  color: var(--groen-tekst);
+}
+
+.tekst-let-op {
+  color: #8a5a00;
+  font-weight: 600;
+}
+
+.cv-instellen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--lijn);
+}
+
+.cv-terug {
+  margin-left: 8px;
+}
+
+/* ---------- Gas (Energie): neutraal, gas is niet alleen verwarmen ---------- */
+
+.gas-kaart {
+  gap: 12px;
+}
+
+.gas-staven {
+  gap: 3px;
+}
+
+.gas-staven .staaf-kolom span {
+  min-height: 14px;
+  white-space: nowrap;
+}
+
+.staaf-gas {
+  background: var(--huis);
+}
+
+.douche {
+  border-top: 1px solid var(--lijn);
+  padding-top: 10px;
+}
+
+.douche ul {
+  margin: 6px 0;
+  padding-left: 18px;
 }
 
 /* ---------- Beheer (App-Beheer.dc.html) ---------- */

@@ -27,6 +27,17 @@ Het volledige design doc (twee tabbladen: ontwerp en programma-opzet) staat in C
 - **Telefoon:** knoppen minimaal 44 px; de website werkt ook op telefoonbreedte.
 - **Beweging:** de energiestromen in de huisillustratie zijn geanimeerd; respecteer `prefers-reduced-motion`.
 - **Huisillustratie:** isometrisch, 8 panelen op het schuine dak (rijen van 5, 1 en 2) en 2 op de platte carport aan de zijkant; netaansluiting als kabel in de grond, geen mast.
+- **Huisillustratie: ramen en airco-balken** (alleen weergave, uit Home Assistant; de app schakelt geen lampen of airco's):
+  - **Ramen:** een raam licht warm op als er op die verdieping minstens één lamp aan is, anders donker glas.
+    - Beneden: de ramen beneden (groot raam voorgevel, raam rechts, glas in de deur), bij een lamp aan in een gebied van de benedenverdieping (woonkamer, keuken enz.).
+    - Boven: de ramen boven (slaapkamerraam, raam rechts boven en de onderste ruit van het hoge smalle raam in de linker zijgevel, boven de carport), bij een lamp aan in de slaapkamer of de hal.
+    - Zolder: de bovenste ruit van het hoge smalle raam in de linker zijgevel, bij een lamp aan in het gebied zolder.
+    - De driehoek rechtsboven in de kopgevel is **gevel, geen raam**: die licht nooit op en houdt altijd de gevelkleur.
+    - Lampen horen bij een verdieping via hun **HA-gebied** (van de lamp, anders van het apparaat). Welke gebieden bij welke verdieping horen staat in `apps/api/huis.json` (of het bestand in `HUIS_CONFIG`); een gebied toevoegen kan zonder codewijziging. `/api/koppeling` toont welke lampen per verdieping gevonden zijn en welke nergens bij horen.
+  - **Airco-balken:** de balk boven het raam beneden is de airco woonkamer, de balk boven het slaapkamerraam de airco slaapkamer. Oranje = verwarmen, blauw = koelen, uit of geen airco = geen balk. Bepaald uit `hvac_action` (heating/cooling) van de climate-entiteit, met `hvac_mode` (heat/cool) als terugval. De climate-entiteit per kamer staat in `huis.json` (`aircos`); zolang daar `null` staat (de Daikins zijn er nog niet), is er geen balk.
+  - **Beweging:** ramen lichten zacht op; bij `prefers-reduced-motion` zonder overgang.
+  - **Gasten zien geen brandende ramen en geen lampen:** verlichting verraadt of er iemand thuis is.
+- **Verlichting (scherm, alleen beheerders):** er is geen ontwerp voor dit scherm; het volgt de kaartstijl van Klimaat en Beheer. Per verdieping (Beneden, Boven, Zolder, Overige ruimtes) een kaart per HA-gebied met lampen, slimme stekkers, schakelaars, overige apparaten (ventilator, rolluik) en scènes. Per apparaat de stand (Aan, Uit, Niet beschikbaar), helderheid en kleurtemperatuur van lampen en het stroomverbruik van stekkers (als er een vermogenssensor op hetzelfde apparaat zit). Aan/uit is neutraal (donker/grijs): amber blijft voor de zon. Instellingen van apparaten (entity_category), verborgen en uitgeschakelde entiteiten tellen niet mee. Een stekker is een `switch` met device_class `outlet` of "stekker/plug" in de naam.
 
 ## Huidige installatie (6 december 2026)
 
@@ -55,9 +66,10 @@ Gekoppeld in Home Assistant: DSMR (P1-kabel), Enphase Envoy (10 micro-omvormers,
 | Rol | Mag zien | Mag bedienen | Inloggen |
 | --- | --- | --- | --- |
 | Beheerder (2) | Alles | Alles, inclusief regels en gebruikersbeheer | Google met tweestapsverificatie |
-| Gast | Live energie, kamertemperaturen, standen van airco, cv en lampen | Niets | Eenmalige code per e-mail, toegang verloopt |
+| Gast | Live energie, kamertemperaturen, standen van airco en cv | Niets | Eenmalige code per e-mail, toegang verloopt |
 
-Gasten zien geen aanwezigheid, historie, logboek of systeemstatus.
+Gasten zien geen aanwezigheid, historie, logboek of systeemstatus, en ook geen verlichting
+(geen lampen, geen brandende ramen): dat verraadt of er iemand thuis is.
 
 ## Energie en tarieven (Eneco VoordeelMomenten, vast)
 
@@ -92,6 +104,65 @@ Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent 
 8. **Onecta-fase:** maximaal één opdracht per 10 minuten per unit en status eens per 15 minuten (limiet 200 verzoeken per dag). Vervalt met Faikin (lokaal via MQTT).
 9. **Tariefvakken:** bij overschot vóór 17:00 mag de woonkamer 1 °C verder dan het doel. Apparaten die kunnen wachten krijgen het advies om na 22:00 te draaien.
 10. **Vangnet in Home Assistant:** hoort HA 15 minuten niets van de backend, dan zet het de op zon gestarte apparaten uit.
+
+## Bedienen (lampen, stekkers, scènes)
+
+- **Alleen beheerders.** Gasten krijgen 403 op `POST /api/bediening`, `POST /api/bediening/ruimte-uit` en `GET /api/auditlog` (controle in de API).
+- **De browser stuurt alleen (apparaat, actie[, waarde]).** Acties: aan, uit, helderheid (1–100 %), kleurtemperatuur (binnen het bereik van de lamp), activeer (scène). De API kiest de service zelf.
+- **Whitelist in code** (`apps/api/src/bediening/whitelist.ts`): `light.turn_on`, `light.turn_off`, `switch.turn_on`, `switch.turn_off`, `scene.turn_on`, en `climate.set_temperature` (alleen de Atag). Niets anders. De leesclient (`ha/client.ts`) blijft alleen-lezen; schakelen zit in `bediening/schakelclient.ts`.
+- **Opt-in per apparaat** in `apps/api/huis.json` onder `bediening`: standaard lampen en scènes ja, stekkers en schakelaars nee. Per entity-id `{"bedienbaar": true/false}`. Wat niet bedienbaar is, weigert de API (403), ook bij "alles uit".
+- **"Alles uit" per ruimte** vraagt eerst om bevestiging en zet alleen bedienbare apparaten uit die aan staan.
+- **Echte stand:** na een actie leest de API de stand opnieuw uit HA (tot ±4 s). Verandert er niets, dan meldt de app "Lamp … reageert niet".
+- **Auditlog** in SQLite (`DATA_DIR`, volume `thuis-data`): wie, wanneer, welk apparaat, actie, oude en nieuwe stand, gelukt.
+- **Rate limit:** 20 acties per minuut per gebruiker.
+- **Noodstop:** `BEDIENEN_UIT=true` in `.env` blokkeert alle schrijfacties (503); het scherm toont dan "Bedienen staat uit".
+- **Niet in het logboek van het Overzicht**, en gasten zien niets ervan. De zonnesturing (schaduwmodus) gebruikt deze bediening niet.
+- Lamp aan/uit is neutraal (donker/licht), niet amber: amber is voor de zon.
+- **Cv instellen (Atag ONE):** alleen beheerders, op de cv-kaart van Klimaat. Je kiest met − en + in stappen van 0,5 °C, binnen 12–23 °C, en bevestigt met "Zet op …". Na een gelukte wijziging verschijnt "Terug naar …" met de vorige waarde. De API gebruikt alleen `climate.set_temperature`, alleen voor de Atag-entiteit die hij zelf vindt, en dwingt dezelfde grenzen af. Het auditlog krijgt de oude en nieuwe waarde. Verandert het setpoint binnen ±10 s niet, dan staat er "Atag ONE reageert niet". De noodstop `BEDIENEN_UIT` geldt ook hier. Het cv-advies van de zonnesturing blijft alleen een logregel.
+
+## Zonneverwachting (Forecast.Solar, alleen lezen)
+
+- **Per uur** via `energy/solar_forecast` van Home Assistant: dat werkt als Forecast.Solar in het energiedashboard bij de zonnepanelen als verwachting is gekoppeld. Meerdere dakvlakken worden opgeteld.
+- **Alleen een totaal** (terugval): de sensor "energy production today" / "energieproductie vandaag" van Forecast.Solar (niet die van de Envoy). Dan is er geen verwachting per uur.
+- **Geen verwachting = tekst, nooit 0:** Overzicht toont bij "Verwacht vandaag" de tekst "Verwachting nog niet beschikbaar", en de grafieken tonen geen lichte staafjes.
+- **Grafiek per uur** (Energie en Overzicht): met verwachting loopt die door tot het laatste uur met verwachte zon. Voorbije uren tonen de echte opwek (amber), komende uren de verwachting (lichter amber).
+- **Bewaard naast de werkelijke opbrengst** in SQLite (`zon_uur`: datum, uur, verwacht, werkelijk), hooguit eens per 5 minuten. De verwachting van een uur ligt vast zodra dat uur begonnen is.
+- **Zonnesturing (schaduwmodus):** bij een (virtuele) start noemt het log de verwachting voor de komende 2 uur, bijvoorbeeld "verwachting komende 2 uur 3 kWh" of "verwachting nog niet beschikbaar". Op de beslissing zelf heeft de verwachting nog geen invloed.
+
+## Binnenlucht (Klimaat: temperatuur, CO2, luchtvochtigheid)
+
+- **Stijl:** het CO2-scherm van Netatmo, maar in de lichte huisstijl. Er is geen apart ontwerp in `docs/design/schermen/`; het blok staat bovenaan Klimaat, boven de airco's.
+- **Buiten** bovenaan: temperatuur en weer (`weather.thuis`).
+- **Per kamer een kaart:**
+  - temperatuur groot bovenaan;
+  - CO2: groot getal in ppm, een balk van 400 tot 2000 (groen → geel → oranje → rood) met een marker, en het label Uitstekend (tot 1000), Let op (1000–1400) of Ventileren (boven 1400);
+  - luchtvochtigheid: een balk van 0 tot 100 % met de comfortband 40–60 % gemarkeerd, en het label Te droog, Goed of Te vochtig;
+  - twee grafieken van 24 uur (gemiddelde per uur uit de HA-statistieken), met de zones als achtergrondbanden.
+- **Drempels** staan in `apps/api/huis.json` → `lucht`. Ze moeten oplopen; anders start de API niet.
+- **Ventileren:** dan staat er bovenaan een zin, bijvoorbeeld "CO2 in de slaapkamer is 1.500 ppm – open een raam." Er gaat geen pushmelding uit.
+- **Kleur is nooit het enige signaal:** bij elk niveau staan een label en een vorm (● ▲ ■ ▼). De balken zijn ook `role="meter"` met tekst.
+- **Uitzondering op de kleurregels, bewust:** de CO2-schaal gebruikt geel, oranje en rood (tokens `--lucht-*`). Dat is alleen in de CO2-balk en de grafiek, met andere tinten dan zon-amber en verwarmen-oranje, en altijd met label.
+- **Geen meting = "geen meting",** nooit 0.
+
+## Cv-ketel (Atag ONE, alleen lezen)
+
+- **Op Klimaat** onder de binnenlucht staat een kaart met:
+  - kamertemperatuur en ingestelde temperatuur (van de climate-entiteit);
+  - of de ketel nu verwarmt (`hvac_action`; oranje = verwarmen, met ▲) en sinds wanneer, of wanneer hij laatst verwarmde;
+  - hoe lang hij vandaag verwarmd heeft;
+  - warm tapwater (water_heater), waterdruk met label, vlam en branderuren.
+- **Tijden** komen uit de HA-geschiedenis van de thermostaat (`history/history_during_period`, alleen lezen) vanaf 00:00 NL.
+- **Entiteiten:** alles van het apparaat van de thermostaat, of van platform `atag`; zonder registers alles met "atag" in de naam. `/api/koppeling` → `atag` toont welke gevonden zijn.
+- **Waterdruk:** onder 1,0 bar "Te laag – bijvullen", 1,0–2,5 bar "Goed", daarboven "Hoog". De waterdruk van het tapwater telt niet mee.
+- **Storingen:** de Atag-integratie van HA heeft geen storingssensor. Zonder die sensor staat er "De Atag-koppeling meldt geen storingen" (we beweren dus niet dat er geen storing is).
+
+## Gasverbruik (alleen lezen, alleen beheerders)
+
+- **Op Energie** staat een kaart Gas met gas vandaag in m³ en euro (`TARIEVEN.gasPerM3` = 1,40113 €/m³) en staafjes per uur (vandaag), per dag (14), per week (12, vanaf maandag) en per maand (12). Alles komt uit de HA-statistieken van `sensor.gas_meter_gasverbruik` (change). De kleur is neutraal grijs, want gas is niet alleen verwarmen.
+- **Hoogste uren vandaag:** de drie grootste uurverbruiken.
+- **Hoe vaak de meter bijwerkt** meet de app zelf uit de HA-geschiedenis van de laatste 24 uur: de mediaan van de tussenpozen tijdens verbruik (pozen langer dan 90 min tellen niet mee). Tot 15 min telt als "per paar minuten", daarboven als "per uur".
+- **Lange douche (schatting):** alleen bij een meter die per paar minuten bijwerkt, en alleen met de cv-geschiedenis van de Atag. De regel: minstens 10 minuten aaneen meer dan 0,6 m³/u gas, terwijl de cv de kamer niet verwarmt (`hvac_action` ≠ heating). Het scherm noemt het altijd "schatting" en "waarschijnlijk tapwater", met uitleg; nooit als feit. Werkt de meter per uur, dan zegt het scherm waarom er geen schatting is en toont het alleen de gaspieken per uur.
+- **Gasten** krijgen 403 op `/api/gas`: douchetijden verraden aanwezigheid.
 
 ## Bouwvolgorde
 

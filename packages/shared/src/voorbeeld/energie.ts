@@ -19,6 +19,8 @@ export function voorbeeldEnergie(nu: Date): Energie {
     ],
     gasM3PerUur: 0,
     zonnesturing: 'slaapkamer start bij nog 700 W extra',
+    // Zoals in het ontwerp: licht beneden, airco woonkamer verwarmt.
+    huis: { licht: { beneden: true, boven: false, zolder: false }, airco: { woonkamer: 'verwarmen', slaapkamer: null } },
     vandaag: {
       opgewektKwh: 14.2,
       verbruiktKwh: 9.8,

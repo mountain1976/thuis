@@ -2,7 +2,10 @@
  * Alleen-lezen-verbinding met Home Assistant via de WebSocket-API.
  *
  * Deze client kan bewust GEEN apparaten bedienen: hij kent alleen get_states,
- * recorder-statistieken en de weersverwachting (weather.get_forecasts, die niets schakelt).
+ * recorder-statistieken, de energie-instellingen (energy/get_prefs), de zonneverwachting
+ * (energy/solar_forecast), de geschiedenis van één entiteit (history/history_during_period), de registers van gebieden,
+ * apparaten en entiteiten (alleen lijsten) en de weersverwachting
+ * (weather.get_forecasts, die niets schakelt).
  * Bedienen (Hue, Atag, Daikin) komt pas met uitdrukkelijk akkoord, in een eigen module.
  */
 
@@ -21,7 +24,7 @@ export interface HaStatistiekPunt {
   state?: number | null;
 }
 
-export type HaPeriode = '5minute' | 'hour' | 'day' | 'month';
+export type HaPeriode = '5minute' | 'hour' | 'day' | 'week' | 'month';
 
 export interface HaStatistiekVraag {
   start: Date;
@@ -39,11 +42,128 @@ export interface HaVerwachtingDag {
   precipitation?: number;
 }
 
+/** Energiebronnen zoals ingesteld in het Energie-dashboard van HA (statistic-id's). */
+export interface HaEnergieBronnen {
+  zon: string[];
+  afname: string[];
+  terug: string[];
+}
+
+/** Eén stand uit de HA-geschiedenis. */
+export interface HaHistorieStand {
+  /** ms sinds epoch. */
+  tijd: number;
+  state: string;
+  attributes: Record<string, unknown>;
+}
+
+/**
+ * Leest het antwoord van history/history_during_period (compact formaat: s, a, lu/lc in
+ * seconden; of het volle formaat). Attributen die ontbreken nemen we over van de vorige stand.
+ */
+export function historieUitAntwoord(antwoord: unknown, entityId: string): HaHistorieStand[] {
+  const lijst = (antwoord as Record<string, unknown> | null)?.[entityId];
+  if (!Array.isArray(lijst)) return [];
+  const uit: HaHistorieStand[] = [];
+  let attrs: Record<string, unknown> = {};
+  for (const r of lijst as Record<string, unknown>[]) {
+    const t = r.lu ?? r.lc ?? r.last_updated ?? r.last_changed;
+    const tijd = typeof t === 'number' ? t * 1000 : typeof t === 'string' ? Date.parse(t) : NaN;
+    const a = (r.a ?? r.attributes) as Record<string, unknown> | undefined;
+    if (a && typeof a === 'object') attrs = a;
+    const state = (r.s ?? r.state) as unknown;
+    if (!Number.isFinite(tijd) || typeof state !== 'string') continue;
+    uit.push({ tijd, state, attributes: attrs });
+  }
+  return uit.sort((x, y) => x.tijd - y.tijd);
+}
+
+/** Verwachte zonne-opwek per uur in Wh, sleutel = begin van het uur (ISO). */
+export type HaZonVerwachting = Record<string, number>;
+
+/**
+ * Telt de verwachting van alle Forecast.Solar-koppelingen uit energy/solar_forecast op.
+ * null = geen verwachting (Forecast.Solar niet gekoppeld aan het energiedashboard).
+ */
+export function zonVerwachtingUitAntwoord(antwoord: unknown): HaZonVerwachting | null {
+  if (!antwoord || typeof antwoord !== 'object') return null;
+  const uit: HaZonVerwachting = {};
+  let gevonden = false;
+  for (const entry of Object.values(antwoord as Record<string, { wh_hours?: unknown }>)) {
+    const uren = entry?.wh_hours;
+    if (!uren || typeof uren !== 'object') continue;
+    for (const [tijd, wh] of Object.entries(uren as Record<string, unknown>)) {
+      if (typeof wh !== 'number' || !Number.isFinite(wh)) continue;
+      gevonden = true;
+      uit[tijd] = (uit[tijd] ?? 0) + wh;
+    }
+  }
+  return gevonden ? uit : null;
+}
+
+/** Haalt de bronnen uit het antwoord van energy/get_prefs (oud en nieuw formaat van "grid"). */
+export function energieBronnenUitPrefs(prefs: unknown): HaEnergieBronnen {
+  const uit: HaEnergieBronnen = { zon: [], afname: [], terug: [] };
+  const bronnen = (prefs as { energy_sources?: unknown[] } | null)?.energy_sources;
+  if (!Array.isArray(bronnen)) return uit;
+  const tekst = (v: unknown): v is string => typeof v === 'string' && v !== '';
+  for (const b of bronnen as Record<string, unknown>[]) {
+    if (b.type === 'solar' && tekst(b.stat_energy_from)) uit.zon.push(b.stat_energy_from);
+    if (b.type === 'grid') {
+      for (const f of (b.flow_from as Record<string, unknown>[] | undefined) ?? []) {
+        if (tekst(f.stat_energy_from)) uit.afname.push(f.stat_energy_from);
+      }
+      for (const f of (b.flow_to as Record<string, unknown>[] | undefined) ?? []) {
+        if (tekst(f.stat_energy_to)) uit.terug.push(f.stat_energy_to);
+      }
+      if (tekst(b.stat_energy_from)) uit.afname.push(b.stat_energy_from);
+      if (tekst(b.stat_energy_to)) uit.terug.push(b.stat_energy_to);
+    }
+  }
+  return uit;
+}
+
+/** Gebied, apparaat en entiteit uit de registers van HA (alleen de velden die we gebruiken). */
+export interface HaGebied {
+  area_id: string;
+  name: string;
+}
+export interface HaApparaat {
+  id: string;
+  area_id?: string | null;
+  name?: string | null;
+  name_by_user?: string | null;
+}
+export interface HaEntiteitRegel {
+  entity_id: string;
+  area_id?: string | null;
+  device_id?: string | null;
+  /** Integratie, bijv. forecast_solar. */
+  platform?: string | null;
+  name?: string | null;
+  original_name?: string | null;
+  /** config/diagnostic = instelling van een apparaat, geen bedienbaar apparaat. */
+  entity_category?: string | null;
+  hidden_by?: string | null;
+  disabled_by?: string | null;
+}
+export interface HaRegisters {
+  gebieden: HaGebied[];
+  apparaten: HaApparaat[];
+  entiteiten: HaEntiteitRegel[];
+}
+
 /** Wat de rest van de app van Home Assistant nodig heeft (ook te vervangen in tests). */
 export interface HaLezer {
   states(): Promise<HaState[]>;
   statistieken(vraag: HaStatistiekVraag): Promise<Record<string, HaStatistiekPunt[]>>;
   weersverwachting(entityId: string): Promise<HaVerwachtingDag[]>;
+  /** Bronnen uit het Energie-dashboard; ontbreekt in oudere tests/fakes. */
+  energieBronnen?(): Promise<HaEnergieBronnen>;
+  /** Gebieden/apparaten/entiteiten, om lampen aan een verdieping te koppelen. */
+  registers?(): Promise<HaRegisters>;
+  zonVerwachting?(): Promise<HaZonVerwachting | null>;
+  historie?(entityId: string, start: Date, eind: Date): Promise<HaHistorieStand[]>;
 }
 
 export class HaFout extends Error {}
@@ -93,6 +213,45 @@ export class HaWebSocketClient implements HaLezer {
     })) as Record<string, HaStatistiekPunt[]>;
   }
 
+  /** Energie-instellingen van HA (alleen lezen): welke statistieken het Energie-dashboard gebruikt. */
+  async energieBronnen(): Promise<HaEnergieBronnen> {
+    return energieBronnenUitPrefs(await this.vraag({ type: 'energy/get_prefs' }));
+  }
+
+  /** Geschiedenis van één entiteit met attributen (alleen lezen), bijv. hvac_action van de cv. */
+  async historie(entityId: string, start: Date, eind: Date): Promise<HaHistorieStand[]> {
+    const antwoord = await this.vraag({
+      type: 'history/history_during_period',
+      start_time: start.toISOString(),
+      end_time: eind.toISOString(),
+      entity_ids: [entityId],
+      include_start_time_state: true,
+      significant_changes_only: false,
+      minimal_response: false,
+      no_attributes: false,
+    });
+    return historieUitAntwoord(antwoord, entityId);
+  }
+
+  /** Zonneverwachting per uur (Forecast.Solar via het energiedashboard), alleen lezen. */
+  async zonVerwachting(): Promise<HaZonVerwachting | null> {
+    return zonVerwachtingUitAntwoord(await this.vraag({ type: 'energy/solar_forecast' }));
+  }
+
+  /** Gebieden, apparaten en entiteiten uit de registers van HA (alleen lezen). */
+  async registers(): Promise<HaRegisters> {
+    const [gebieden, apparaten, entiteiten] = await Promise.all([
+      this.vraag({ type: 'config/area_registry/list' }),
+      this.vraag({ type: 'config/device_registry/list' }),
+      this.vraag({ type: 'config/entity_registry/list' }),
+    ]);
+    return {
+      gebieden: gebieden as HaGebied[],
+      apparaten: apparaten as HaApparaat[],
+      entiteiten: entiteiten as HaEntiteitRegel[],
+    };
+  }
+
   async weersverwachting(entityId: string): Promise<HaVerwachtingDag[]> {
     if (!entityId.startsWith('weather.')) throw new HaFout(`Geen weer-entiteit: ${entityId}`);
     // Enige service-aanroep: alleen-lezen, geeft de verwachting terug en schakelt niets.
@@ -113,7 +272,8 @@ export class HaWebSocketClient implements HaLezer {
     this.verbinden = null;
   }
 
-  private async vraag(bericht: Record<string, unknown>): Promise<unknown> {
+  /** Eén verzoek over de WebSocket. Alleen lezen hier; schakelen staat in bediening/ (whitelist). */
+  protected async vraag(bericht: Record<string, unknown>): Promise<unknown> {
     const socket = await this.verbinding();
     const id = this.volgendId++;
     return new Promise((resolve, reject) => {

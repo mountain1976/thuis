@@ -1,4 +1,5 @@
 import type { Klimaat } from '../klimaat.js';
+import { LUCHT_STANDAARD, type LuchtUur } from '../lucht.js';
 import { TIJDZONE } from '../tarieven.js';
 import { REGELAAR_STANDAARD } from '../zonnesturing.js';
 
@@ -50,5 +51,44 @@ export function voorbeeldKlimaat(nu: Date): Klimaat {
     ],
     regels: REGELAAR_STANDAARD,
     schaduwmodus: false,
+    lucht: {
+      buiten: { buitenC: 11, omschrijving: 'Half bewolkt', icoon: 'half-bewolkt' },
+      kamers: [
+        { kamer: 'woonkamer', naam: 'Woonkamer', temperatuurC: 19.4, co2Ppm: 823, vochtigheidProcent: 48, historie: historie(nu, 19.4, 823, 48, 0) },
+        { kamer: 'slaapkamer', naam: 'Slaapkamer', temperatuurC: 17.8, co2Ppm: 1520, vochtigheidProcent: 63, historie: historie(nu, 17.8, 1520, 63, 7) },
+      ],
+      grenzen: LUCHT_STANDAARD,
+    },
+    cv: {
+      naam: 'Atag ONE',
+      beschikbaar: true,
+      kamerC: 19.4,
+      doelC: 20,
+      verwarmt: true,
+      sinds: new Date(nu.getTime() - 25 * 60_000).toISOString(),
+      laatstVerwarmd: null,
+      verwarmdVandaagMin: 134,
+      tapwater: { temperatuurC: 52, doelC: 55, stand: 'Eco' },
+      waterdrukBar: 1.6,
+      branderuren: 4821,
+      vlamProcent: 38,
+      storing: null,
+      storingBekend: false,
+      bedienen: 'niet-gekoppeld',
+    },
   };
+}
+
+/** Voorbeeldverloop over 24 uur: 's nachts loopt de CO2 op, overdag zakt hij. */
+function historie(nu: Date, temp: number, co2: number, vocht: number, fase: number): LuchtUur[] {
+  const uur = Math.floor(nu.getTime() / 3_600_000) * 3_600_000;
+  return Array.from({ length: 24 }, (_, i) => {
+    const golf = Math.sin(((i + fase) / 24) * 2 * Math.PI);
+    return {
+      tijd: new Date(uur - (23 - i) * 3_600_000).toISOString(),
+      temperatuurC: Math.round((temp - 0.8 + golf * 0.8) * 10) / 10,
+      co2Ppm: Math.round(co2 * (0.75 + 0.25 * golf)),
+      vochtigheidProcent: Math.round(vocht - 4 + golf * 4),
+    };
+  });
 }

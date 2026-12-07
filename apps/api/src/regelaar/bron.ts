@@ -33,6 +33,8 @@ export function metRegelaar(bron: GegevensBron, regelaar: SchaduwRegelaar): Gege
       return { ...e, zonnesturing: overweging ? `schaduwmodus · ${overweging}` : 'schaduwmodus' };
     },
     klimaat: (nu) => bron.klimaat(nu),
+    verlichting: (nu) => bron.verlichting(nu),
+    gas: (nu) => bron.gas(nu),
     async logboek() {
       return regelaar.logboek();
     },

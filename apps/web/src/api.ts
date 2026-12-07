@@ -1,7 +1,15 @@
 import {
   API_PREFIX,
   type Beheer as BeheerData,
+  type BedienUitkomst,
+  type CvInstelUitkomst,
+  type CvInstelVerzoek,
+  type BedienVerzoek,
+  type RuimteUitVerzoek,
+  type Verlichting as VerlichtingData,
   type Energie,
+  type Gas,
+  type GastWeergave,
   type HealthResponse,
   type Klimaat,
   type LogRegel,
@@ -33,3 +41,41 @@ export const fetchKlimaat = (signal?: AbortSignal) => haal<Klimaat>('/klimaat', 
 export const fetchLogboek = (signal?: AbortSignal) => haal<LogRegel[]>('/logboek', signal);
 
 export const fetchBeheer = (signal?: AbortSignal) => haal<BeheerData>('/beheer', signal);
+
+export const fetchGast = (signal?: AbortSignal) => haal<GastWeergave>('/gast', signal);
+
+export const fetchGas = (signal?: AbortSignal) => haal<Gas>('/gas', signal);
+
+export const fetchVerlichting = (signal?: AbortSignal) => haal<VerlichtingData>('/verlichting', signal);
+
+/**
+ * Schrijfactie (alleen beheerders). Ook als HA niet reageert (502) geeft de API de echte
+ * stand terug met een melding; die tonen we, in plaats van een stille fout.
+ */
+async function stuur(pad: string, body: unknown): Promise<BedienUitkomst> {
+  const res = await fetch(`${API_PREFIX}${pad}`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => null)) as (Partial<BedienUitkomst> & { message?: unknown }) | null;
+  if (data && typeof data.gelukt === 'boolean' && Array.isArray(data.apparaten)) return data as BedienUitkomst;
+  if (res.status === 403 && typeof data?.message !== 'string') throw new Error('Alleen beheerders kunnen iets bedienen.');
+  throw new Error(typeof data?.message === 'string' ? data.message : `De server antwoordde met status ${res.status}`);
+}
+
+export const bedien = (v: BedienVerzoek) => stuur('/bediening', v);
+
+export const ruimteUit = (v: RuimteUitVerzoek) => stuur('/bediening/ruimte-uit', v);
+
+/** Setpoint van de Atag ONE (alleen beheerders, na bevestiging). */
+export async function cvInstellen(v: CvInstelVerzoek): Promise<CvInstelUitkomst> {
+  const res = await fetch(`${API_PREFIX}/bediening/cv`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(v),
+  });
+  const data = (await res.json().catch(() => null)) as (Partial<CvInstelUitkomst> & { message?: unknown }) | null;
+  if (data && typeof data.gelukt === 'boolean') return data as CvInstelUitkomst;
+  throw new Error(typeof data?.message === 'string' ? data.message : `De server antwoordde met status ${res.status}`);
+}

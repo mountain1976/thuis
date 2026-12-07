@@ -130,7 +130,14 @@ function OverzichtWebsite({ data, ga }: { data: OverzichtData; ga: (pad: string)
             <Cijfer label="Opgewekt" waarde={formatKwh(vandaag.opgewektKwh)} />
             <Cijfer label="Zelfverbruik" waarde={formatProcent(vandaag.zelfverbruikProcent)} />
             <Cijfer label="Bespaard" waarde={formatEuro(vandaag.bespaardEuro)} />
-            <Cijfer label="Verwacht totaal" waarde={formatKwh(vandaag.verwachtKwh, 0)} />
+            {vandaag.verwachtKwh === null ? (
+              <div>
+                <div className="klein zacht">Verwacht vandaag</div>
+                <div className="klein zacht cijfer-leeg">Verwachting nog niet beschikbaar</div>
+              </div>
+            ) : (
+              <Cijfer label="Verwacht vandaag" waarde={formatKwh(vandaag.verwachtKwh, 1)} />
+            )}
           </div>
           <p className="klein zacht">Bespaard = zelf verbruikt × het Eneco-tarief van dat uur (voordeel 10–17 en 22–05 u)</p>
         </div>
@@ -149,7 +156,11 @@ function OverzichtWebsite({ data, ga }: { data: OverzichtData; ga: (pad: string)
         <div className="kaart">
           <div className="kaart-kop">
             <h2>Zon vandaag</h2>
-            <span className="klein zacht">opgewekt · verwachting (lichter)</span>
+            <span className="klein zacht">
+              {data.zonPerUur.some((u) => u.verwachtKwh !== null)
+                ? 'opgewekt · verwachting (lichter)'
+                : 'opgewekt · verwachting nog niet beschikbaar'}
+            </span>
           </div>
           <ZonPerUur uren={data.zonPerUur} />
         </div>

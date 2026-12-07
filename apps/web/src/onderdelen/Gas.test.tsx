@@ -1,0 +1,34 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { voorbeeldGas, type Gas } from '@thuis/shared';
+import { GasKaart } from './Gas';
+
+afterEach(cleanup);
+const NU = new Date('2026-12-07T19:00:00Z');
+
+describe('GasKaart', () => {
+  it('toont gas vandaag in m³ en euro, wisselt van periode en labelt de douche als schatting', () => {
+    const data = voorbeeldGas(NU);
+    render(<GasKaart status={{ kind: 'ok', data }} />);
+    expect(screen.getByText(`${data.vandaag.m3!.toLocaleString('nl-NL', { minimumFractionDigits: 2 })} m³`)).toBeTruthy();
+    expect(screen.getByText('Lange douche? (schatting)')).toBeTruthy();
+    expect(screen.getByText(/^Schatting:/)).toBeTruthy();
+    expect(screen.getByText(/Waarschijnlijk tapwater van/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Maand' }));
+    expect(screen.getByRole('button', { name: 'Maand' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('img', { name: /Gas per maand: hoogste jan/ })).toBeTruthy();
+  });
+
+  it('zegt bij een meter per uur dat er geen douche-schatting is, en toont de pieken', () => {
+    const data: Gas = {
+      ...voorbeeldGas(NU),
+      douches: null,
+      meter: { frequentie: 'per-uur', mediaanMinuten: 60, standen24u: 20 },
+      doucheUitleg: 'De gasmeter geeft ongeveer elk 60 minuten een nieuwe stand. Dat is te grof om een douche te herkennen; daarom alleen de gaspieken per uur.',
+    };
+    render(<GasKaart status={{ kind: 'ok', data }} />);
+    expect(screen.getByText(/te grof om een douche te herkennen/)).toBeTruthy();
+    expect(screen.queryByText(/Waarschijnlijk tapwater/)).toBeNull();
+    expect(screen.getByText(/Hoogste uren vandaag/)).toBeTruthy();
+  });
+});

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { GasKaart } from '../onderdelen/Gas';
 import {
   EINDE_SALDERING,
   TARIEVEN,
@@ -7,6 +8,7 @@ import {
   teruglevertarief,
   type Energie as EnergieData,
   type EnergieUur,
+  type Gas,
 } from '@thuis/shared';
 import { formatDagLang, formatEuro, formatKw, formatKwh, formatProcent, hoofdletter } from '../format';
 import { HuisIllustratie } from '../onderdelen/HuisIllustratie';
@@ -27,7 +29,7 @@ const PERIODES: { id: Periode; lang: string; kort: string }[] = [
 const PERIODE_LATER = 'Week, maand en jaar komen met de historie uit Home Assistant.';
 const MAAND_LETTERS = ['j', 'f', 'm', 'a', 'm', 'j', 'j', 'a', 's', 'o', 'n', 'd'];
 
-export function Energie({ nu, status }: { nu: Date; status: Laadstatus<EnergieData> }) {
+export function Energie({ nu, status, gas }: { nu: Date; status: Laadstatus<EnergieData>; gas?: Laadstatus<Gas> }) {
   const [periode, setPeriode] = useState<Periode>('dag');
   const data = 'data' in status ? status.data : undefined;
 
@@ -82,6 +84,7 @@ export function Energie({ nu, status }: { nu: Date; status: Laadstatus<EnergieDa
           </div>
         </>
       )}
+      {gas && <GasKaart status={gas} />}
     </>
   );
 }
@@ -103,7 +106,7 @@ function EnergieWebsite({ nu, data }: { nu: Date; data: EnergieData }) {
             <h2>Waar gaat je stroom nu heen</h2>
             <span className="heel-klein nacht-zacht">{data.bron === 'live' ? 'live · lokaal' : 'voorbeeldwaarden'}</span>
           </div>
-          <HuisIllustratie stroom={data.stroom} aircos={data.aircos} />
+          <HuisIllustratie stroom={data.stroom} aircos={data.aircos} huis={data.huis} />
           <div className="nacht-regel klein">
             {data.gasM3PerUur !== null && (
               <span>Gas nu {data.gasM3PerUur.toLocaleString('nl-NL', { minimumFractionDigits: 2 })} m³/u</span>
@@ -171,7 +174,7 @@ function EnergieWebsite({ nu, data }: { nu: Date; data: EnergieData }) {
       <section className="kaart" aria-labelledby="per-uur">
         <div className="kaart-kop kaart-kop-wrap">
           <h2 id="per-uur">Opwek en verbruik per uur</h2>
-          <Legenda />
+          <Legenda metVerwachting={heeftVerwachting(data.perUur)} />
         </div>
         <PerUur uren={data.perUur} verwachtTotaal={data.verwachtTotaalKwh} hoogte={180} />
       </section>
@@ -223,7 +226,12 @@ function Cijfer({ label, waarde }: { label: string; waarde: string }) {
   );
 }
 
-function Legenda() {
+/** Zolang er geen Forecast.Solar is, is er geen verwachting per uur. */
+export function heeftVerwachting(uren: EnergieUur[]): boolean {
+  return uren.some((u) => u.verwachtKwh !== null);
+}
+
+function Legenda({ metVerwachting }: { metVerwachting: boolean }) {
   return (
     <div className="legenda klein zacht">
       <span>
@@ -236,7 +244,7 @@ function Legenda() {
       </span>
       <span>
         <span className="vlak vlak-verwacht" />
-        Verwachting
+        {metVerwachting ? 'Verwachting' : 'Verwachting nog niet beschikbaar'}
       </span>
     </div>
   );
@@ -355,7 +363,7 @@ function EnergieTelefoon({ data }: { data: EnergieData }) {
           <span className="nacht-titel">Stroom nu</span>
           <span className="heel-klein nacht-zacht">{data.bron === 'live' ? 'live · lokaal' : 'voorbeeldwaarden'}</span>
         </div>
-        <HuisIllustratie stroom={stroom} aircos={data.aircos} compact />
+        <HuisIllustratie stroom={stroom} aircos={data.aircos} huis={data.huis} compact />
         <div className="nacht-tegels">
           <NachtTegel klasse="rand-zon" label="Zonnepanelen" waarde={formatKw(stroom.zonW)} />
           <NachtTegel
@@ -380,7 +388,9 @@ function EnergieTelefoon({ data }: { data: EnergieData }) {
       <div className="kaart-compact">
         <div className="kaart-kop">
           <span className="nacht-titel kop-donker">Per uur</span>
-          <span className="heel-klein zacht">opwek · verbruik · verwachting</span>
+          <span className="heel-klein zacht">
+            opwek · verbruik · {heeftVerwachting(data.perUur) ? 'verwachting' : 'verwachting nog niet beschikbaar'}
+          </span>
         </div>
         <PerUur uren={data.perUur} verwachtTotaal={data.verwachtTotaalKwh} hoogte={84} />
       </div>

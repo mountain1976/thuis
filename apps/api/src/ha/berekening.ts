@@ -41,12 +41,12 @@ export function somPerUur(
   return uit;
 }
 
-/** Energie per uur van vandaag uit de 5-minuten- of uurstatistieken. */
+/** Energie per uur van vandaag uit de uurstatistieken (type change), zoals het Energie-dashboard. */
 export function energiePerUur(
   statistiek: Record<string, HaStatistiekPunt[]>,
-  ids: { zon?: string; afname: string[]; terug: string[] },
+  ids: { zon: string[]; afname: string[]; terug: string[] },
 ): Map<number, UurEnergie> {
-  const zon = somPerUur(statistiek, ids.zon ? [ids.zon] : []);
+  const zon = somPerUur(statistiek, ids.zon);
   const afname = somPerUur(statistiek, ids.afname);
   const terug = somPerUur(statistiek, ids.terug);
   const uren = new Set([...zon.keys(), ...afname.keys(), ...terug.keys()]);
@@ -67,7 +67,11 @@ function rond(n: number, decimalen = 2): number {
   return Math.round(n * f) / f;
 }
 
-/** Totalen van vandaag, met de besparing per Eneco-tijdvak. */
+/**
+ * Totalen van vandaag, zoals het Energie-dashboard van HA:
+ * verbruik huis = van het net + zon − teruggeleverd; zelfverbruik = (zon − terug) / zon;
+ * zelfvoorzienend = (zon − terug) / verbruik huis. De besparing telt per uur en Eneco-tijdvak.
+ */
 export function vandaagUitUren(uren: Map<number, UurEnergie>): EnergieVandaag {
   let opgewekt = 0;
   let afname = 0;
@@ -79,13 +83,13 @@ export function vandaagUitUren(uren: Map<number, UurEnergie>): EnergieVandaag {
     terug += u.terug;
     zv[tijdvakVoorUur(uur)] += zelf(u);
   }
-  const zelfTotaal = zv.voordeel + zv.standaard;
-  const verbruikt = zelfTotaal + afname;
+  const zelfTotaal = Math.max(0, opgewekt - terug);
+  const verbruikt = afname + zelfTotaal;
   return {
-    opgewektKwh: rond(opgewekt, 1),
-    verbruiktKwh: rond(verbruikt, 1),
-    teruggeleverdKwh: rond(terug, 1),
-    vanNetKwh: rond(afname, 1),
+    opgewektKwh: rond(opgewekt),
+    verbruiktKwh: rond(verbruikt),
+    teruggeleverdKwh: rond(terug),
+    vanNetKwh: rond(afname),
     zelfverbruikProcent: opgewekt > 0 ? Math.round((zelfTotaal / opgewekt) * 100) : null,
     zelfvoorzienendProcent: verbruikt > 0 ? Math.round((zelfTotaal / verbruikt) * 100) : null,
     zelfVerbruiktKwh: { voordeel: rond(zv.voordeel), standaard: rond(zv.standaard) },
@@ -93,22 +97,26 @@ export function vandaagUitUren(uren: Map<number, UurEnergie>): EnergieVandaag {
 }
 
 /**
- * Uren voor de grafieken: van 6 tot 21 uur (of ruimer als er buiten die uren opwek was).
- * Uren na het huidige uur hebben nog geen waarden.
+ * Uren voor de grafieken: van 00:00 tot en met het huidige uur. Een uur dat HA nog niet
+ * heeft samengevat (het lopende uur) heeft 0. Met een verwachting (Forecast.Solar) lopen de
+ * uren door tot het laatste uur met verwachte opwek; komende uren hebben dan alleen de
+ * verwachting. Zonder verwachting is die null (niet 0).
  */
-export function urenVoorGrafiek(uren: Map<number, UurEnergie>, huidigUur: number): EnergieUur[] {
-  const metOpwek = [...uren].filter(([, u]) => u.opwek > 0.005).map(([uur]) => uur);
-  const van = Math.min(6, ...metOpwek);
-  const tot = Math.max(21, ...metOpwek);
+export function urenVoorGrafiek(
+  uren: Map<number, UurEnergie>,
+  huidigUur: number,
+  verwacht: Map<number, number> | null = null,
+): EnergieUur[] {
+  const laatsteZon = verwacht ? Math.max(-1, ...[...verwacht].filter(([, k]) => k > 0).map(([u]) => u)) : -1;
   const uit: EnergieUur[] = [];
-  for (let uur = van; uur <= tot; uur++) {
+  for (let uur = 0; uur <= Math.max(huidigUur, laatsteZon); uur++) {
     const u = uren.get(uur);
-    const voorbij = uur <= huidigUur;
+    const verleden = uur <= huidigUur;
     uit.push({
       uur,
-      opgewektKwh: voorbij ? rond(u?.opwek ?? 0) : null,
-      verbruiktKwh: voorbij && u ? rond(zelf(u) + u.afname) : null,
-      verwachtKwh: null,
+      opgewektKwh: verleden ? rond(u?.opwek ?? 0) : null,
+      verbruiktKwh: verleden ? (u ? rond(zelf(u) + u.afname) : 0) : null,
+      verwachtKwh: verwacht ? (verwacht.get(uur) ?? 0) : null,
     });
   }
   return uit;

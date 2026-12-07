@@ -23,7 +23,13 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    # Eigen opslag (SQLite: auditlog, verwachting). Blijft bewaard bij een nieuwe deploy.
+    volumes:
+      - thuis-data:/data
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+
+volumes:
+  thuis-data:

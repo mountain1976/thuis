@@ -25,8 +25,11 @@ ENV NODE_ENV=production \
     APP_VERSION=${APP_VERSION} \
     HOST=0.0.0.0 \
     PORT=3000 \
-    WEB_DIST_DIR=/app/apps/web/dist
+    WEB_DIST_DIR=/app/apps/web/dist \
+    DATA_DIR=/data
 WORKDIR /app
+# Eigen opslag (SQLite); docker-compose koppelt hier het volume thuis-data aan.
+RUN mkdir -p /data && chown node:node /data
 
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
@@ -37,6 +40,8 @@ RUN npm ci --omit=dev --ignore-scripts --workspace @thuis/api \
 
 COPY --from=build /app/packages/shared/dist packages/shared/dist
 COPY --from=build /app/apps/api/dist apps/api/dist
+# Koppeling gebieden → verdiepingen en airco per kamer (huisillustratie).
+COPY apps/api/huis.json apps/api/huis.json
 COPY --from=build /app/apps/web/dist apps/web/dist
 
 USER node

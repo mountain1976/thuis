@@ -4,20 +4,34 @@ import {
   schermenVoor,
   type Beheer as BeheerData,
   type Energie as EnergieData,
+  type Gas as GasData,
   type Klimaat as KlimaatData,
   type LogRegel,
   type MeResponse,
   type Overzicht as OverzichtData,
   type Scherm,
+  type Verlichting as VerlichtingData,
 } from '@thuis/shared';
-import { fetchBeheer, fetchEnergie, fetchKlimaat, fetchLogboek, fetchMe, fetchOverzicht } from './api';
+import {
+  fetchBeheer,
+  fetchEnergie,
+  fetchGas,
+  fetchGast,
+  fetchKlimaat,
+  fetchLogboek,
+  fetchMe,
+  fetchOverzicht,
+  fetchVerlichting,
+} from './api';
 import { TabIcoon, ZonLogo } from './onderdelen/Iconen';
 import { ZijbalkOmgeving } from './onderdelen/Omgeving';
 import { Beheer } from './schermen/Beheer';
 import { Energie } from './schermen/Energie';
+import { Gast } from './schermen/Gast';
 import { Klimaat } from './schermen/Klimaat';
 import { Logboek } from './schermen/Logboek';
 import { Overzicht } from './schermen/Overzicht';
+import { Verlichting } from './schermen/Verlichting';
 import { useNu, usePeriodiek, type Laadstatus } from './usePeriodiek';
 
 /**
@@ -37,6 +51,12 @@ export const KLIMAAT_VERVERS_MS = 15_000;
 export const LOGBOEK_VERVERS_MS = 30_000;
 /** Hoe vaak Beheer ververst (alleen als het scherm open is). */
 export const BEHEER_VERVERS_MS = 30_000;
+/** Hoe vaak Verlichting ververst (alleen als het scherm open is). */
+export const VERLICHTING_VERVERS_MS = 5_000;
+/** Hoe vaak het gasverbruik ververst (alleen als Energie open is). */
+export const GAS_VERVERS_MS = 60_000;
+/** Hoe vaak de gastweergave ververst. */
+export const GAST_VERVERS_MS = 10_000;
 
 type Sessie = { kind: 'laden' } | { kind: 'ok'; me: MeResponse } | { kind: 'fout'; message: string };
 
@@ -106,25 +126,30 @@ function SchermInhoud({
   nu,
   overzicht,
   energie,
+  gas,
   klimaat,
   logboek,
   beheer,
+  verlichting,
   ga,
 }: {
   scherm: Scherm;
   nu: Date;
   overzicht: Laadstatus<OverzichtData>;
   energie: Laadstatus<EnergieData>;
+  gas: Laadstatus<GasData>;
   klimaat: Laadstatus<KlimaatData>;
   logboek: Laadstatus<LogRegel[]>;
   beheer: Laadstatus<BeheerData>;
+  verlichting: Laadstatus<VerlichtingData>;
   ga: (pad: string) => void;
 }) {
   if (scherm.id === 'overzicht') return <Overzicht nu={nu} status={overzicht} ga={ga} />;
-  if (scherm.id === 'energie') return <Energie nu={nu} status={energie} />;
+  if (scherm.id === 'energie') return <Energie nu={nu} status={energie} gas={gas} />;
   if (scherm.id === 'klimaat') return <Klimaat status={klimaat} ga={ga} />;
   if (scherm.id === 'logboek') return <Logboek status={logboek} />;
   if (scherm.id === 'beheer') return <Beheer status={beheer} ga={ga} />;
+  if (scherm.id === 'verlichting') return <Verlichting status={verlichting} />;
   return (
     <>
       <header className="paginakop">
@@ -137,18 +162,6 @@ function SchermInhoud({
   );
 }
 
-function Gastweergave() {
-  return (
-    <main className="gast">
-      <h1>Welkom</h1>
-      <p className="label label-info">Alleen kijken</p>
-      <section className="kaart">
-        <p className="zacht">Je ziet hier alleen de stand van het huis.</p>
-      </section>
-    </main>
-  );
-}
-
 export function App() {
   const sessie = useSessie();
   const [pad, ga] = usePad();
@@ -157,9 +170,12 @@ export function App() {
   // Weer en kamers staan in de zijbalk van elk scherm, dus het overzicht ververst altijd.
   const overzicht = usePeriodiek(fetchOverzicht, OVERZICHT_VERVERS_MS, beheerder);
   const energie = usePeriodiek(fetchEnergie, ENERGIE_VERVERS_MS, beheerder && pad === '/energie');
+  const gas = usePeriodiek(fetchGas, GAS_VERVERS_MS, beheerder && pad === '/energie');
   const klimaat = usePeriodiek(fetchKlimaat, KLIMAAT_VERVERS_MS, beheerder && pad === '/klimaat');
   const logboek = usePeriodiek(fetchLogboek, LOGBOEK_VERVERS_MS, beheerder && pad === '/logboek');
   const beheer = usePeriodiek(fetchBeheer, BEHEER_VERVERS_MS, beheerder && pad === '/beheer');
+  const verlichting = usePeriodiek(fetchVerlichting, VERLICHTING_VERVERS_MS, beheerder && pad === '/verlichting');
+  const gast = usePeriodiek(fetchGast, GAST_VERVERS_MS, sessie.kind === 'ok' && sessie.me.rol === 'gast');
 
   if (sessie.kind === 'laden') {
     return (
@@ -187,7 +203,7 @@ export function App() {
   }
 
   const { me } = sessie;
-  if (me.rol === 'gast') return <Gastweergave />;
+  if (me.rol === 'gast') return <Gast status={gast} />;
 
   const schermen = schermenVoor(me.rol);
   const actief = schermen.find((s) => s.pad === pad) ?? schermen[0]!;
@@ -218,8 +234,10 @@ export function App() {
           nu={nu}
           overzicht={overzicht}
           energie={energie}
+          gas={gas}
           klimaat={klimaat}
           logboek={logboek}
+          verlichting={verlichting}
           beheer={beheer}
           ga={ga}
         />

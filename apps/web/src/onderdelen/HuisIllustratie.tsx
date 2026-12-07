@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { AircoNu, StroomNu } from '@thuis/shared';
+import { VERDIEPINGEN, type AircoNu, type HuisStand, type StroomNu } from '@thuis/shared';
 import { formatKw } from '../format';
 import { HUIS_TEKENING } from './huisTekening';
 
@@ -111,9 +111,20 @@ interface HuisIllustratieProps {
   aircos: AircoNu[];
   /** Telefoon: kleiner beeld zonder labels (de waarden staan in tegels eronder). */
   compact?: boolean;
+  /** Ramen en airco-balken; zonder = alles donker en geen balken. Nooit voor gasten. */
+  huis?: HuisStand;
 }
 
-export function HuisIllustratie({ stroom, aircos, compact = false }: HuisIllustratieProps) {
+/** Classes op de <svg> die ramen laten oplichten en airco-balken kleuren (zie styles.css). */
+export function huisClasses(huis: HuisStand | undefined): string[] {
+  if (!huis) return [];
+  const uit = VERDIEPINGEN.filter((v) => huis.licht[v] === true).map((v) => `licht-${v}`);
+  if (huis.airco.woonkamer) uit.push(`airco-woonkamer-${huis.airco.woonkamer}`);
+  if (huis.airco.slaapkamer) uit.push(`airco-slaapkamer-${huis.airco.slaapkamer}`);
+  return uit;
+}
+
+export function HuisIllustratie({ stroom, aircos, compact = false, huis }: HuisIllustratieProps) {
   const id = useId().replace(/:/g, '');
   const tekening = HUIS_TEKENING.replace(/__ID__/g, `${id}-`);
   const glow = `${id}-glow`;
@@ -157,7 +168,7 @@ export function HuisIllustratie({ stroom, aircos, compact = false }: HuisIllustr
       height={compact ? 230 : undefined}
       role="img"
       aria-label={beschrijfStromen(stroom, aircos)}
-      className={`huis${zonAan ? '' : ' huis-zonloos'}`}
+      className={['huis', zonAan ? '' : 'huis-zonloos', ...huisClasses(huis)].filter(Boolean).join(' ')}
     >
       <g className="huis-tekening" dangerouslySetInnerHTML={{ __html: tekening }} />
       {stromen}
