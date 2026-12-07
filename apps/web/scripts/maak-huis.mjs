@@ -36,11 +36,10 @@ const RAMEN = {
   boven: [
     '62.9,89.1 24.8,111.1 24.8,84.7 62.9,62.7', // slaapkamerraam boven het grote raam
     '149.9,38.2 130.1,49.6 130.1,25.6 149.9,14.2', // raam rechts boven
-    '-135.3,64.9 -121.9,72.6 -121.9,37.4 -135.3,29.7', // zijgevel, onderste ruit
+    '-135.3,64.9 -121.9,72.6 -121.9,37.4 -135.3,29.7', // hoog raam zijgevel, onderste ruit
   ],
   zolder: [
-    '166.7,-21.0 113.4,9.8 140.0,-54.4', // driehoek in de kopgevel
-    '-135.3,12.1 -121.9,19.8 -121.9,-17.6 -135.3,-25.3', // zijgevel, ruit in de puntgevel
+    '-135.3,12.1 -121.9,19.8 -121.9,-17.6 -135.3,-25.3', // hoog raam zijgevel (boven de carport), bovenste ruit
   ],
 };
 
@@ -72,11 +71,7 @@ vervang(
   '<polygon class="raam-licht raam-beneden raam-schijnsel" points="72.4,156.2 19.1,187.0 51.4,225.5 133.4,178.2" fill="#FFC46B"',
 );
 
-// Zolderdriehoek: uit = donker glas, zoals de andere ramen.
-vervang(
-  '<polygon points="166.7,-21.0 113.4,9.8 140.0,-54.4" fill="url(#__ID__wallF)"',
-  '<polygon points="166.7,-21.0 113.4,9.8 140.0,-54.4" fill="url(#__ID__glass)"',
-);
+// De driehoek rechtsboven in de kopgevel is gevel, geen raam: die blijft altijd gevelkleur.
 
 for (const [verdieping, ramen] of Object.entries(RAMEN)) {
   for (const punten of ramen) {
