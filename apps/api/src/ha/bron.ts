@@ -450,7 +450,7 @@ export class HaBron implements GegevensBron {
         this.opties.log?.warn({ err: (err as Error).message }, 'Geschiedenis van de cv ophalen mislukt');
       }
     }
-    return cvKetel(a, s, tijden);
+    return cvKetel(a, s, tijden, this.opties.bedienen ?? 'uit');
   }
 
   /** Temperatuur, CO2 en vocht per kamer nu, plus 24 uur gemiddelden per uur (HA-statistieken). */

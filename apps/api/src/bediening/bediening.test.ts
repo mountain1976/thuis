@@ -6,7 +6,7 @@ import { openOpslag } from '../opslag.js';
 import { Auditlog } from './audit.js';
 import { Bediening } from './bediening.js';
 import type { Schakelaar } from './schakelclient.js';
-import { serviceVoor, TOEGESTANE_SERVICES, type ServiceAanroep } from './whitelist.js';
+import { cvServiceVoor, serviceVoor, TOEGESTANE_SERVICES, type ServiceAanroep } from './whitelist.js';
 import { auditRoutes, bedieningRoutes } from '../routes/bediening.js';
 
 const CONFIG = leesHuisConfig(
@@ -73,8 +73,15 @@ function maak(opties: { dood?: string[]; uit?: boolean; maxPerMinuut?: number } 
 }
 
 describe('whitelist', () => {
-  it('kent alleen de vijf toegestane services', () => {
-    expect([...TOEGESTANE_SERVICES]).toEqual(['light.turn_on', 'light.turn_off', 'switch.turn_on', 'switch.turn_off', 'scene.turn_on']);
+  it('kent alleen de zes toegestane services', () => {
+    expect([...TOEGESTANE_SERVICES]).toEqual([
+      'light.turn_on',
+      'light.turn_off',
+      'switch.turn_on',
+      'switch.turn_off',
+      'scene.turn_on',
+      'climate.set_temperature',
+    ]);
   });
 
   it('vertaalt acties naar services en weigert de rest', () => {
@@ -174,6 +181,94 @@ describe('routes', () => {
     expect(aanroepen).toEqual([{ service: 'light.turn_off', entityId: 'light.bank', data: {} }]);
     expect((await a.inject({ method: 'POST', url: '/bediening', payload: { apparaat: 'light.bank', actie: 'ontgrendel' } })).statusCode).toBe(400);
     expect((await a.inject({ method: 'GET', url: '/auditlog' })).json()).toHaveLength(1);
+    await a.close();
+  });
+});
+
+describe('cv instellen (Atag ONE)', () => {
+  const ATAG = 'climate.woonkamer_atag_thermostat_atag';
+
+  it('alleen climate.set_temperature, alleen de Atag, 12–23 °C in stappen van 0,5', () => {
+    expect(cvServiceVoor(ATAG, ATAG, 20.5)).toEqual({ service: 'climate.set_temperature', entityId: ATAG, data: { temperature: 20.5 } });
+    expect(cvServiceVoor('climate.airco', ATAG, 20)).toHaveProperty('fout');
+    expect(cvServiceVoor(ATAG, undefined, 20)).toHaveProperty('fout');
+    expect(cvServiceVoor(ATAG, ATAG, 11.5)).toHaveProperty('fout');
+    expect(cvServiceVoor(ATAG, ATAG, 23.5)).toHaveProperty('fout');
+    expect(cvServiceVoor(ATAG, ATAG, 20.3)).toHaveProperty('fout');
+    expect(cvServiceVoor(ATAG, ATAG, '21')).toHaveProperty('fout');
+    expect(cvServiceVoor(ATAG, ATAG, 12)).not.toHaveProperty('fout');
+    expect(cvServiceVoor(ATAG, ATAG, 23)).not.toHaveProperty('fout');
+    // Via het gewone bedienen kan een climate-entiteit nooit.
+    expect(serviceVoor(ATAG, 'aan', undefined, null)).toHaveProperty('fout');
+  });
+
+  function maakCv(opties: { dood?: boolean; uit?: boolean; atag?: string } = {}) {
+    let setpoint = 20;
+    let beschikbaar = true;
+    const aanroepen: ServiceAanroep[] = [];
+    const lezer = {
+      states: async () => [{ entity_id: ATAG, state: beschikbaar ? 'heat' : 'unavailable', attributes: { temperature: setpoint } }],
+      registers: async () => REG,
+    } as unknown as HaLezer;
+    const audit = new Auditlog(openOpslag(':memory:'));
+    const bediening = new Bediening({
+      lezer,
+      schakelaar: {
+        async schakel(a) {
+          aanroepen.push(a);
+          if (!opties.dood) setpoint = a.data.temperature!;
+        },
+      },
+      audit,
+      huis: CONFIG,
+      uit: opties.uit ?? false,
+      cvEntiteit: async () => ('atag' in opties ? opties.atag : ATAG),
+      slaap: async () => {},
+      stapMs: 1,
+      cvWachtMs: 3,
+    });
+    return { bediening, aanroepen, audit, zetWeg: () => (beschikbaar = false) };
+  }
+
+  it('zet het setpoint na bevestiging, leest het terug en logt oud en nieuw', async () => {
+    const { bediening, aanroepen, audit } = maakCv();
+    await expect(bediening.cvInstellen('a', { doelC: 21, bevestigd: false })).rejects.toMatchObject({ status: 400 });
+    expect(aanroepen).toEqual([]);
+    const u = await bediening.cvInstellen('arjan@example.com', { doelC: 20.5, bevestigd: true });
+    expect(u).toEqual({ gelukt: true, doelC: 20.5, vorigeDoelC: 20, melding: null });
+    expect(audit.lijst()[0]).toMatchObject({ wie: 'arjan@example.com', apparaat: ATAG, actie: 'setpoint 20.5', oud: '20,0 °C', nieuw: '20,5 °C', gelukt: true });
+    // Terug naar de vorige waarde is gewoon weer instellen.
+    expect((await bediening.cvInstellen('arjan@example.com', { doelC: u.vorigeDoelC!, bevestigd: true })).doelC).toBe(20);
+  });
+
+  it('weigert buiten de grenzen, zonder Atag, bij de noodstop en als de thermostaat weg is', async () => {
+    await expect(maakCv().bediening.cvInstellen('a', { doelC: 25, bevestigd: true })).rejects.toMatchObject({ status: 400 });
+    await expect(maakCv({ atag: undefined }).bediening.cvInstellen('a', { doelC: 20, bevestigd: true })).rejects.toMatchObject({ status: 404 });
+    await expect(maakCv({ uit: true }).bediening.cvInstellen('a', { doelC: 20, bevestigd: true })).rejects.toMatchObject({ status: 503 });
+    const weg = maakCv();
+    weg.zetWeg();
+    await expect(weg.bediening.cvInstellen('a', { doelC: 20, bevestigd: true })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('meldt "Atag ONE reageert niet" als het setpoint niet verandert', async () => {
+    const { bediening, audit } = maakCv({ dood: true });
+    const u = await bediening.cvInstellen('a', { doelC: 21, bevestigd: true });
+    expect(u).toMatchObject({ gelukt: false, doelC: 20, vorigeDoelC: 20, melding: 'Atag ONE reageert niet' });
+    expect(audit.lijst()[0]).toMatchObject({ gelukt: false, oud: '20,0 °C', nieuw: '20,0 °C' });
+  });
+
+  it('gast krijgt 403 op cv instellen', async () => {
+    const { bediening, aanroepen } = maakCv();
+    const a = Fastify();
+    a.decorateRequest('rol', null);
+    a.decorateRequest('accessUser', null);
+    a.addHook('onRequest', async (r) => {
+      r.rol = 'gast';
+    });
+    await a.register(bedieningRoutes, { bediening });
+    const r = await a.inject({ method: 'POST', url: '/bediening/cv', payload: { doelC: 21, bevestigd: true } });
+    expect(r.statusCode).toBe(403);
+    expect(aanroepen).toEqual([]);
     await a.close();
   });
 });

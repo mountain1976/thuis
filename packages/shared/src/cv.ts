@@ -1,4 +1,6 @@
-/** Cv-ketel (Atag ONE), alleen lezen. Getoond op Klimaat. */
+/** Cv-ketel (Atag ONE). Getoond op Klimaat; setpoint instellen alleen door beheerders. */
+
+import type { BedienenStatus } from './verlichting.js';
 
 export type WaterdrukNiveau = 'te-laag' | 'goed' | 'hoog';
 
@@ -43,4 +45,25 @@ export interface CvKetel {
   storing: string | null;
   /** Of de integratie überhaupt een storing kan melden. */
   storingBekend: boolean;
+  /** Of de app het setpoint mag instellen (aan), met de noodstop uit staat, of niet gekoppeld is. */
+  bedienen: BedienenStatus;
+}
+
+/** Grenzen voor het instellen van de cv (ook in de API afgedwongen). */
+export const CV_INSTELLEN = { minC: 12, maxC: 23, stapC: 0.5 } as const;
+
+export interface CvInstelVerzoek {
+  doelC: number;
+  /** Moet true zijn: de app vraagt eerst om bevestiging. */
+  bevestigd: boolean;
+}
+
+/** Antwoord na instellen: het setpoint dat HA daarna echt meldt. */
+export interface CvInstelUitkomst {
+  gelukt: boolean;
+  /** Setpoint volgens HA na de actie. */
+  doelC: number | null;
+  /** Setpoint vóór de actie (voor "terug naar vorige waarde"). */
+  vorigeDoelC: number | null;
+  melding: string | null;
 }

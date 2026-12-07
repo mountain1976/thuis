@@ -74,6 +74,7 @@ export function voorbeeldKlimaat(nu: Date): Klimaat {
       vlamProcent: 38,
       storing: null,
       storingBekend: false,
+      bedienen: 'niet-gekoppeld',
     },
   };
 }

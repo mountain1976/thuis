@@ -1,6 +1,8 @@
 import {
   API_PREFIX,
   type BedienUitkomst,
+  type CvInstelUitkomst,
+  type CvInstelVerzoek,
   type BedienVerzoek,
   type RuimteUitVerzoek,
   type Verlichting as VerlichtingData,
@@ -59,3 +61,15 @@ async function stuur(pad: string, body: unknown): Promise<BedienUitkomst> {
 export const bedien = (v: BedienVerzoek) => stuur('/bediening', v);
 
 export const ruimteUit = (v: RuimteUitVerzoek) => stuur('/bediening/ruimte-uit', v);
+
+/** Setpoint van de Atag ONE (alleen beheerders, na bevestiging). */
+export async function cvInstellen(v: CvInstelVerzoek): Promise<CvInstelUitkomst> {
+  const res = await fetch(`${API_PREFIX}/bediening/cv`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(v),
+  });
+  const data = (await res.json().catch(() => null)) as (Partial<CvInstelUitkomst> & { message?: unknown }) | null;
+  if (data && typeof data.gelukt === 'boolean') return data as CvInstelUitkomst;
+  throw new Error(typeof data?.message === 'string' ? data.message : `De server antwoordde met status ${res.status}`);
+}

@@ -1874,3 +1874,15 @@ dd {
   color: #8a5a00;
   font-weight: 600;
 }
+
+.cv-instellen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--lijn);
+}
+
+.cv-terug {
+  margin-left: 8px;
+}

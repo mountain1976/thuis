@@ -74,7 +74,15 @@ export async function buildApp({
     app.log.info({ haUrl: config.ha.url }, 'Gegevens live uit Home Assistant');
 
     audit = new Auditlog(db);
-    bediening = new Bediening({ lezer: client, schakelaar: client, audit, huis: config.huis, uit: config.bedienenUit });
+    const haBronVoorCv = ha;
+    bediening = new Bediening({
+      lezer: client,
+      schakelaar: client,
+      audit,
+      huis: config.huis,
+      uit: config.bedienenUit,
+      cvEntiteit: async () => (await haBronVoorCv.atag(new Date()))?.climate,
+    });
     if (config.bedienenUit) app.log.warn('Bedienen staat UIT (BEDIENEN_UIT=true): alle schrijfacties worden geweigerd.');
 
     // Zonnesturing in SCHADUWMODUS: rekent en logt elke minuut, bedient niets (gebruikt Bediening niet).

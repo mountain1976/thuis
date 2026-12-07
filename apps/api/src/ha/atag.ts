@@ -97,6 +97,7 @@ export function cvKetel(
   a: AtagEntiteiten,
   s: (id?: string) => HaState | undefined,
   tijden: ReturnType<typeof verwarmTijden> | null,
+  bedienen: CvKetel['bedienen'] = 'uit',
 ): CvKetel {
   const c = s(a.climate);
   const beschikbaar = !!c && c.state !== 'unavailable' && c.state !== 'unknown';
@@ -136,5 +137,6 @@ export function cvKetel(
     vlamProcent: rond(getal(s(a.vlam)), 0),
     storing,
     storingBekend: !!a.storing,
+    bedienen,
   };
 }

@@ -15,12 +15,16 @@ function wie(request: FastifyRequest): string {
   return request.accessUser?.email ?? 'lokaal (Access uit)';
 }
 
-async function antwoord(reply: FastifyReply, werk: () => Promise<BedienUitkomst>): Promise<BedienUitkomst | undefined> {
+async function antwoord<T extends { gelukt: boolean }>(
+  reply: FastifyReply,
+  werk: () => Promise<T>,
+  echteStand: (u: T) => boolean = () => true,
+): Promise<T | undefined> {
   reply.header('Cache-Control', 'no-store');
   try {
     const uitkomst = await werk();
     // Mislukt = geen stille mislukking: 502 met de echte stand en een melding.
-    if (!uitkomst.gelukt && uitkomst.apparaten.length > 0) void reply.code(502);
+    if (!uitkomst.gelukt && echteStand(uitkomst)) void reply.code(502);
     return uitkomst;
   } catch (err) {
     if (err instanceof BedienFout) {
@@ -49,7 +53,7 @@ export const bedieningRoutes: FastifyPluginAsync<{ bediening: Bediening | null }
       return reply.code(400).send({ error: 'Bedienen', message: 'Waarde moet een getal zijn.' });
     }
     const verzoek = { apparaat: body.apparaat, actie: body.actie as BedienActie, ...(body.waarde !== undefined ? { waarde: body.waarde } : {}) };
-    return antwoord(reply, () => opts.bediening!.voer(wie(request), verzoek));
+    return antwoord(reply, () => opts.bediening!.voer(wie(request), verzoek), (u: BedienUitkomst) => u.apparaten.length > 0);
   });
 
   app.post('/bediening/ruimte-uit', async (request, reply) => {
@@ -57,7 +61,20 @@ export const bedieningRoutes: FastifyPluginAsync<{ bediening: Bediening | null }
     if (!opts.bediening) return reply.code(503).send({ error: 'Bedienen', message: 'Bedienen kan alleen met Home Assistant gekoppeld.' });
     const body = (request.body ?? {}) as { gebied?: unknown; bevestigd?: unknown };
     if (typeof body.gebied !== 'string') return reply.code(400).send({ error: 'Bedienen', message: 'Stuur een ruimte.' });
-    return antwoord(reply, () => opts.bediening!.ruimteUit(wie(request), { gebied: body.gebied as string, bevestigd: body.bevestigd === true }));
+    return antwoord(
+      reply,
+      () => opts.bediening!.ruimteUit(wie(request), { gebied: body.gebied as string, bevestigd: body.bevestigd === true }),
+      (u: BedienUitkomst) => u.apparaten.length > 0,
+    );
+  });
+
+  // Setpoint van de Atag ONE: alleen { doelC, bevestigd }; de API kiest de entiteit zelf.
+  app.post('/bediening/cv', async (request, reply) => {
+    if (!magBedienen(request, reply)) return;
+    if (!opts.bediening) return reply.code(503).send({ error: 'Bedienen', message: 'Bedienen kan alleen met Home Assistant gekoppeld.' });
+    const body = (request.body ?? {}) as { doelC?: unknown; bevestigd?: unknown };
+    if (typeof body.doelC !== 'number') return reply.code(400).send({ error: 'Bedienen', message: 'Stuur een temperatuur.' });
+    return antwoord(reply, () => opts.bediening!.cvInstellen(wie(request), { doelC: body.doelC as number, bevestigd: body.bevestigd === true }));
   });
 };
 

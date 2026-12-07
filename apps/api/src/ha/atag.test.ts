@@ -104,6 +104,7 @@ describe('cv op Klimaat', () => {
       vlamProcent: 38,
       storing: null,
       storingBekend: false,
+      bedienen: 'uit',
     });
   });
 
