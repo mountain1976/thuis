@@ -1,10 +1,18 @@
-import type { Apparaat, BedienActie, BedienUitkomst, BedienVerzoek, RuimteUitVerzoek } from '@thuis/shared';
+import type {
+  Apparaat,
+  BedienActie,
+  BedienUitkomst,
+  BedienVerzoek,
+  CvInstelUitkomst,
+  CvInstelVerzoek,
+  RuimteUitVerzoek,
+} from '@thuis/shared';
 import type { HaLezer, HaRegisters } from '../ha/client.js';
 import { apparatenPerGebied } from '../ha/ruimtes.js';
 import type { HuisConfig } from '../huis.js';
 import type { Auditlog } from './audit.js';
 import type { Schakelaar } from './schakelclient.js';
-import { serviceVoor } from './whitelist.js';
+import { cvServiceVoor, serviceVoor } from './whitelist.js';
 
 /** Fout met HTTP-status en een Nederlandse melding voor de gebruiker. */
 export class BedienFout extends Error {
@@ -25,6 +33,10 @@ export interface BedieningOpties {
   uit: boolean;
   /** Maximaal aantal acties per gebruiker per minuut. */
   maxPerMinuut?: number;
+  /** De climate-entiteit van de Atag ONE (zoals de API die vindt); zonder: cv instellen kan niet. */
+  cvEntiteit?: () => Promise<string | undefined>;
+  /** Hoe lang we wachten tot de Atag het nieuwe setpoint meldt (ms). */
+  cvWachtMs?: number;
   /** Hoe lang we wachten tot HA de nieuwe stand meldt (ms). */
   wachtMs?: number;
   stapMs?: number;
@@ -151,6 +163,59 @@ export class Bediening {
       apparaten: doel.map((a) => na.get(a.id) ?? a),
       melding: nietUit.length ? `Reageert niet: ${nietUit.join(', ')}` : doel.length ? null : 'Er stond niets aan dat de app mag bedienen.',
     };
+  }
+
+  /**
+   * Setpoint van de Atag ONE instellen (alleen climate.set_temperature, alleen die entiteit,
+   * 12–23 °C, stap 0,5, na bevestiging). Leest daarna het echte setpoint terug uit HA.
+   */
+  async cvInstellen(wie: string, v: CvInstelVerzoek): Promise<CvInstelUitkomst> {
+    if (v.bevestigd !== true) throw new BedienFout(400, 'Bevestig eerst de nieuwe temperatuur.');
+    this.controleer(wie);
+    const entiteit = await this.o.cvEntiteit?.();
+    const aanroep = cvServiceVoor(entiteit ?? '', entiteit, v.doelC);
+    if ('fout' in aanroep) throw new BedienFout(entiteit ? 400 : 404, aanroep.fout);
+    const setpoint = async () => {
+      const st = (await this.o.lezer.states()).find((s) => s.entity_id === aanroep.entityId);
+      if (!st || st.state === 'unavailable' || st.state === 'unknown') return { beschikbaar: false, doelC: null };
+      const t = st.attributes.temperature;
+      return { beschikbaar: true, doelC: typeof t === 'number' ? t : null };
+    };
+    const voor = await setpoint();
+    if (!voor.beschikbaar) throw new BedienFout(409, 'De Atag-thermostaat is niet beschikbaar.');
+
+    let fout: string | null = null;
+    try {
+      await this.o.schakelaar.schakel(aanroep);
+    } catch (err) {
+      fout = (err as Error).message;
+    }
+    let na = voor;
+    if (!fout) {
+      const slaap = this.o.slaap ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+      const stap = this.o.stapMs ?? 500;
+      // De Atag reageert trager dan een lamp: tot ±10 s.
+      const pogingen = Math.max(1, Math.ceil((this.o.cvWachtMs ?? 10_000) / stap));
+      for (let i = 0; i < pogingen; i++) {
+        await slaap(stap);
+        na = await setpoint();
+        if (na.doelC === v.doelC) break;
+      }
+    }
+    const gelukt = !fout && na.doelC === v.doelC;
+    const graden = (c: number | null) => (c === null ? 'onbekend' : `${c.toLocaleString('nl-NL', { minimumFractionDigits: 1 })} °C`);
+    const melding = gelukt ? null : `Atag ONE reageert niet${fout ? `: ${fout}` : ''}`;
+    this.o.audit.schrijf({
+      tijd: new Date(this.klok()).toISOString(),
+      wie,
+      apparaat: aanroep.entityId,
+      actie: `setpoint ${v.doelC}`,
+      oud: graden(voor.doelC),
+      nieuw: graden(na.doelC),
+      gelukt,
+      melding,
+    });
+    return { gelukt, doelC: na.doelC, vorigeDoelC: voor.doelC, melding };
   }
 
   // ------------------------------------------------------------------ intern

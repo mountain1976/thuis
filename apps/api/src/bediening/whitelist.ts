@@ -1,4 +1,4 @@
-import type { BedienActie } from '@thuis/shared';
+import { CV_INSTELLEN, type BedienActie } from '@thuis/shared';
 
 /**
  * De ENIGE Home Assistant-services die de app mag aanroepen om iets te schakelen.
@@ -11,6 +11,8 @@ export const TOEGESTANE_SERVICES = [
   'switch.turn_on',
   'switch.turn_off',
   'scene.turn_on',
+  // Alleen voor de Atag-thermostaat, via cvServiceVoor (12–23 °C, stap 0,5).
+  'climate.set_temperature',
 ] as const;
 
 export type ToegestaneService = (typeof TOEGESTANE_SERVICES)[number];
@@ -60,4 +62,25 @@ export function serviceVoor(
     return metData('light.turn_on', { color_temp_kelvin: Math.round(waarde) });
   }
   return { fout: 'Onbekende actie.' };
+}
+
+/** Harde grenzen voor de cv-thermostaat (Atag ONE). */
+export const CV_GRENZEN = CV_INSTELLEN;
+
+/**
+ * Setpoint van de cv: alleen climate.set_temperature, alleen voor de Atag-entiteit die de
+ * API zelf heeft gevonden, binnen 12–23 °C in stappen van 0,5.
+ */
+export function cvServiceVoor(entityId: string, atagEntiteit: string | undefined, doelC: unknown): ServiceAanroep | { fout: string } {
+  if (!atagEntiteit || entityId !== atagEntiteit || !/^climate\.[a-z0-9_]+$/.test(entityId)) {
+    return { fout: 'Alleen de Atag-thermostaat kan ingesteld worden.' };
+  }
+  if (typeof doelC !== 'number' || !Number.isFinite(doelC)) return { fout: 'Stuur een temperatuur.' };
+  if (doelC < CV_GRENZEN.minC || doelC > CV_GRENZEN.maxC) {
+    return { fout: `De temperatuur moet tussen ${CV_GRENZEN.minC} en ${CV_GRENZEN.maxC} °C liggen.` };
+  }
+  if (Math.abs(doelC / CV_GRENZEN.stapC - Math.round(doelC / CV_GRENZEN.stapC)) > 1e-9) {
+    return { fout: 'De temperatuur gaat in stappen van 0,5 °C.' };
+  }
+  return { service: 'climate.set_temperature', entityId, data: { temperature: doelC } };
 }

@@ -72,6 +72,7 @@ Cloudflare Access staat vóór de hele hostname. Daarnaast controleert de API ze
 | GET | `/api/gas` | beheerder | Gas vandaag (m³, €), per uur/dag/week/maand, meterfrequentie en douche-schatting |
 | POST | `/api/bediening` | beheerder | Eén apparaat bedienen: `{apparaat, actie, waarde?}`; whitelist en opt-in in de API |
 | POST | `/api/bediening/ruimte-uit` | beheerder | Alles uit in een ruimte, met `bevestigd: true` |
+| POST | `/api/bediening/cv` | beheerder | Setpoint Atag ONE: `{doelC, bevestigd: true}`, 12–23 °C, stap 0,5 |
 | GET | `/api/auditlog` | beheerder | Laatste 200 schrijfacties (SQLite) |
 | GET | `/api/gast` | iedere rol | Beperkte gastweergave: zon nu, opgewekt vandaag, kamertemperaturen en standen; geen historie, logboek of aanwezigheid |
 
