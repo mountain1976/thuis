@@ -45,3 +45,4 @@ export interface MeResponse {
   accessCheck: boolean;
 }
 export * from './voorbeeld/verlichting.js';
+export * from './lucht.js';

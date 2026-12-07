@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import type { AircoDetail, AircoModus, Klimaat as KlimaatData, Regelaarinstellingen } from '@thuis/shared';
 import { formatGraden, formatKlok, formatKw, formatWatt } from '../format';
 import { Terug } from '../onderdelen/Iconen';
+import { Binnenlucht } from '../onderdelen/Lucht';
 import type { Laadstatus } from '../usePeriodiek';
 import { NOG_NIET_BEDIENEN } from './Overzicht';
 
@@ -9,6 +10,7 @@ import { NOG_NIET_BEDIENEN } from './Overzicht';
  * Klimaat volgens docs/design/schermen/App-Woonkamer.dc.html: per airco de stand,
  * de regels van de zonnesturing met de uitleg waarom, en handmatig overrulen.
  * Op de website staan de airco's naast elkaar. Bedienen is nog uitgeschakeld.
+ * Bovenaan: buiten en per kamer de binnenlucht (temperatuur, CO2, vocht; onderdelen/Lucht).
  */
 
 const MODI: { id: AircoModus; naam: string }[] = [
@@ -54,6 +56,8 @@ export function Klimaat({ status, ga }: { status: Laadstatus<KlimaatData>; ga: (
       )}
       {status.kind === 'laden' && <p className="zacht">Klimaat ophalen…</p>}
 
+      {data && <Binnenlucht lucht={data.lucht} />}
+
       {data && data.aircos.length === 0 && <GeenAirco data={data} />}
       {data && data.aircos.length > 0 && (
         <div className="raster-2 klimaat-raster">
@@ -70,20 +74,11 @@ function GeenAirco({ data }: { data: KlimaatData }) {
   return (
     <div className="raster-2 klimaat-raster">
       <section className="kaart" aria-labelledby="kamers">
-        <h2 id="kamers">Kamers</h2>
+        <h2 id="kamers">Airco</h2>
         <p className="zacht">
           Er zijn nog geen airco’s gekoppeld. De zonnesturing rekent in schaduwmodus mee en laat in het logboek zien wat
           hij zou doen.
         </p>
-        {data.kamers.map((k) => (
-          <div key={k.kamer} className="kamer-kop">
-            <span className="vet">{k.naam}</span>
-            <span>
-              <span className="kamer-temp">{formatGraden(k.nuC)}</span>
-              {k.vochtigheidProcent !== null && <span className="zacht"> · {k.vochtigheidProcent}%</span>}
-            </span>
-          </div>
-        ))}
       </section>
       <section className="kaart" aria-labelledby="regels">
         <h2 id="regels">Regels zonnesturing</h2>
