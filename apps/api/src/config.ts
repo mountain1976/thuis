@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { laadHuisConfig, type HuisConfig } from './huis.js';
 import { leesOverschrijvingen, type Entiteiten } from './ha/entiteiten.js';
 
 export interface AccessConfig {
@@ -20,6 +21,8 @@ export interface AppConfig {
   webDistDir: string | null;
   /** Home Assistant (alleen lezen); null = voorbeelddata. */
   ha: HaConfig | null;
+  /** Huisillustratie: gebieden per verdieping en airco per kamer (huis.json of HUIS_CONFIG). */
+  huis: HuisConfig;
 }
 
 export interface HaConfig {
@@ -117,5 +120,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     beheerders,
     webDistDir: env.WEB_DIST_DIR?.trim() || null,
     ha: loadHa(env),
+    huis: laadHuisConfig(env.HUIS_CONFIG),
   };
 }

@@ -3,6 +3,7 @@
  * Vermogens in watt, energie in kWh. `null` = geen meting of apparaat niet aanwezig.
  */
 
+import type { HuisStand } from './huis.js';
 import type { DataBron, KamerId, StroomNu } from './overzicht.js';
 import { TARIEVEN, teruglevertarief } from './tarieven.js';
 
@@ -69,6 +70,8 @@ export interface Energie {
   zonBestemming: ZonBestemming;
   perMaand: { jaar: number; maanden: MaandOpbrengst[] };
   panelenVandaag: PaneelVandaag[];
+  /** Ramen (licht per verdieping) en airco-balken in de huisillustratie. */
+  huis: HuisStand;
 }
 
 /** Bespaard = zelf verbruikte zonnestroom × het Eneco-tarief van dat tijdvak. */

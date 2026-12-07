@@ -45,3 +45,28 @@ describe('GET /api/gast', () => {
     expect(res.json<GastWeergave>().zonW).toBe(2840);
   });
 });
+
+describe('gasten en verlichting', () => {
+  it('geeft een gast nooit brandende ramen of lampen: verlichting verraadt of er iemand thuis is', async () => {
+    // Ook als de energiegegevens licht aan melden, zit er niets van in de gastweergave.
+    const bron = {
+      ...voorbeeldBron,
+      energie: async (nu: Date) => ({
+        ...(await voorbeeldBron.energie(nu)),
+        huis: { licht: { beneden: true, boven: true, zolder: true }, airco: { woonkamer: 'verwarmen' as const, slaapkamer: null } },
+      }),
+    };
+    app = Fastify();
+    app.decorateRequest('rol', null);
+    app.addHook('onRequest', async (request) => {
+      request.rol = 'gast';
+    });
+    await app.register(gastRoutes, { bron });
+    const body = (await app.inject({ method: 'GET', url: '/gast' })).json<GastWeergave>();
+    expect(Object.keys(body).sort()).toEqual(['geldigTot', 'opgewektVandaagKwh', 'ruimtes', 'zonW']);
+    const json = JSON.stringify(body);
+    for (const woord of ['licht', 'raam', 'ramen', 'light.', 'lamp', 'huis', 'beneden', 'boven', 'zolder']) {
+      expect(json).not.toContain(woord);
+    }
+  });
+});

@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { RECHTEN, type ApiError } from '@thuis/shared';
-import type { HaBron } from '../ha/bron.js';
+import type { HaBron, HuisKoppeling } from '../ha/bron.js';
 import type { HaEnergieBronnen } from '../ha/client.js';
 import type { Entiteiten } from '../ha/entiteiten.js';
 
@@ -15,6 +15,8 @@ export interface KoppelingStatus {
   entiteiten: Entiteiten | null;
   /** Statistieken voor zon/afname/terug en waar ze vandaan komen (Energie-dashboard van HA of herkend). */
   energieBronnen: (HaEnergieBronnen & { herkomst: string }) | null;
+  /** Lampen per verdieping en airco's voor de huisillustratie. */
+  huis: HuisKoppeling | null;
 }
 
 /**
@@ -27,12 +29,16 @@ export const koppelingRoutes: FastifyPluginAsync<{ ha: HaBron | null; haUrl: str
       return reply.code(403).send({ error: 'Forbidden', message: 'Dit is alleen voor beheerders.' });
     }
     reply.header('Cache-Control', 'no-store');
-    if (!opts.ha) return { bron: 'voorbeeld', haUrl: null, verbonden: false, fout: null, entiteiten: null, energieBronnen: null };
+    if (!opts.ha) return { bron: 'voorbeeld', haUrl: null, verbonden: false, fout: null, entiteiten: null, energieBronnen: null, huis: null };
     try {
-      const [entiteiten, energieBronnen] = await Promise.all([opts.ha.entiteiten(), opts.ha.energieBronnen()]);
-      return { bron: 'live', haUrl: opts.haUrl, verbonden: true, fout: null, entiteiten, energieBronnen };
+      const [entiteiten, energieBronnen, huis] = await Promise.all([
+        opts.ha.entiteiten(),
+        opts.ha.energieBronnen(),
+        opts.ha.huisKoppeling(),
+      ]);
+      return { bron: 'live', haUrl: opts.haUrl, verbonden: true, fout: null, entiteiten, energieBronnen, huis };
     } catch (err) {
-      return { bron: 'live', haUrl: opts.haUrl, verbonden: false, fout: (err as Error).message, entiteiten: null, energieBronnen: null };
+      return { bron: 'live', haUrl: opts.haUrl, verbonden: false, fout: (err as Error).message, entiteiten: null, energieBronnen: null, huis: null };
     }
   });
 };

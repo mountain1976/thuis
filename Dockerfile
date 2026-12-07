@@ -37,6 +37,8 @@ RUN npm ci --omit=dev --ignore-scripts --workspace @thuis/api \
 
 COPY --from=build /app/packages/shared/dist packages/shared/dist
 COPY --from=build /app/apps/api/dist apps/api/dist
+# Koppeling gebieden → verdiepingen en airco per kamer (huisillustratie).
+COPY apps/api/huis.json apps/api/huis.json
 COPY --from=build /app/apps/web/dist apps/web/dist
 
 USER node

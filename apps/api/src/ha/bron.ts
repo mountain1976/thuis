@@ -1,7 +1,10 @@
 import {
+  HUIS_ONBEKEND,
   REGELAAR_STANDAARD,
+  aircoBalk,
   bespaardEuro,
   type Energie,
+  type HuisStand,
   type Kamer,
   type KamerId,
   type Klimaat,
@@ -9,12 +12,14 @@ import {
   type LogRegel,
   type Overzicht,
   type StroomNu,
+  type Verdieping,
   type Weer,
 } from '@thuis/shared';
 import type { GegevensBron } from '../bron.js';
 import type { RegelaarMeting } from '../regelaar/regelaar.js';
 import { energiePerUur, getal, reeks, urenVoorGrafiek, vandaagUitUren, watt, type UurEnergie } from './berekening.js';
-import type { HaEnergieBronnen, HaLezer, HaState, HaStatistiekPunt, HaVerwachtingDag } from './client.js';
+import type { HaEnergieBronnen, HaLezer, HaRegisters, HaState, HaStatistiekPunt, HaVerwachtingDag } from './client.js';
+import { verdiepingVan, type HuisConfig } from '../huis.js';
 import { paneelNamen, zoekEntiteiten, type Entiteiten } from './entiteiten.js';
 import { beginJaar, middernacht, nlDelen, puntStart } from './tijd.js';
 import { weerToestand } from './weer.js';
@@ -49,9 +54,26 @@ class Cache<T> {
   }
 }
 
+export interface HuisLamp {
+  lamp: string;
+  gebied: string | null;
+  aan: boolean;
+}
+
+/** Wat /api/koppeling over de huisillustratie toont. */
+export interface HuisKoppeling {
+  verdiepingen: Record<Verdieping, HuisLamp[]>;
+  /** Lampen zonder gebied, of in een gebied dat niet in huis.json staat. */
+  zonderVerdieping: HuisLamp[];
+  aircos: HuisConfig['aircos'];
+  fout: string | null;
+}
+
 export interface HaBronOpties {
   lezer: HaLezer;
   overschrijvingen?: Partial<Entiteiten>;
+  /** Gebieden per verdieping en airco per kamer (huis.json). */
+  huis?: HuisConfig;
   log?: { warn: (obj: object, msg: string) => void };
 }
 
@@ -63,6 +85,7 @@ export class HaBron implements GegevensBron {
   private readonly maanden = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.maanden);
   private readonly verwachting = new Cache<HaVerwachtingDag[]>(CACHE.verwachting);
   private readonly prefs = new Cache<HaEnergieBronnen>(CACHE.maanden);
+  private readonly registers = new Cache<HaRegisters>(CACHE.kamers);
 
   constructor(private readonly opties: HaBronOpties) {}
 
@@ -96,6 +119,57 @@ export class HaBron implements GegevensBron {
       }
     }
     return { ...herkend, herkomst: 'herkend' };
+  }
+
+  /** Lampen per verdieping (via de HA-gebieden) en de airco's uit huis.json. */
+  async huisKoppeling(nu: Date = new Date()): Promise<HuisKoppeling> {
+    const config = this.opties.huis;
+    const states = await this.haalStates(nu.getTime());
+    const leeg: HuisKoppeling = {
+      verdiepingen: { beneden: [], boven: [], zolder: [] },
+      zonderVerdieping: [],
+      aircos: config?.aircos ?? { woonkamer: null, slaapkamer: null },
+      fout: null,
+    };
+    if (!config) return { ...leeg, fout: 'geen huisconfiguratie' };
+    const lezer = this.opties.lezer;
+    if (!lezer.registers) return { ...leeg, fout: 'gebieden niet beschikbaar' };
+    let reg: HaRegisters;
+    try {
+      reg = await this.registers.haal(nu.getTime(), () => lezer.registers!());
+    } catch (err) {
+      return { ...leeg, fout: `gebieden ophalen mislukt: ${(err as Error).message}` };
+    }
+    const gebieden = new Map(reg.gebieden.map((g) => [g.area_id, g]));
+    const apparaten = new Map(reg.apparaten.map((a) => [a.id, a]));
+    const entiteiten = new Map(reg.entiteiten.map((e) => [e.entity_id, e]));
+    const uit = leeg;
+    for (const st of states) {
+      if (!st.entity_id.startsWith('light.')) continue;
+      const regel = entiteiten.get(st.entity_id);
+      const gebiedId = regel?.area_id ?? (regel?.device_id ? apparaten.get(regel.device_id)?.area_id : null) ?? null;
+      const gebied = gebiedId ? gebieden.get(gebiedId) : undefined;
+      const verdieping = gebied ? verdiepingVan(config, { id: gebied.area_id, naam: gebied.name }) : null;
+      const lamp = { lamp: st.entity_id, gebied: gebied?.name ?? null, aan: st.state === 'on' };
+      if (verdieping) uit.verdiepingen[verdieping].push(lamp);
+      else uit.zonderVerdieping.push(lamp);
+    }
+    return uit;
+  }
+
+  /** Stand voor de huisillustratie: licht per verdieping en de airco-balken. Alleen lezen. */
+  async huisStand(nu: Date): Promise<HuisStand> {
+    const s = this.zoeker(await this.haalStates(nu.getTime()));
+    const k = await this.huisKoppeling(nu);
+    const licht = (v: Verdieping) => (k.verdiepingen[v].length === 0 ? null : k.verdiepingen[v].some((l) => l.aan));
+    const balk = (id: string | null) => {
+      const st = id ? s(id) : undefined;
+      return aircoBalk(st?.state, st?.attributes);
+    };
+    return {
+      licht: { beneden: licht('beneden'), boven: licht('boven'), zolder: licht('zolder') },
+      airco: { woonkamer: balk(k.aircos.woonkamer), slaapkamer: balk(k.aircos.slaapkamer) },
+    };
   }
 
   /** De gebruikte entiteiten (voor /api/koppeling). */
@@ -141,10 +215,14 @@ export class HaBron implements GegevensBron {
     const states = await this.haalStates(t);
     const e = this.kaart(states);
     const s = this.zoeker(states);
-    const [uren, maanden, panelenVandaag] = await Promise.all([
+    const [uren, maanden, panelenVandaag, huis] = await Promise.all([
       this.urenVandaag(nu),
       this.maandOpbrengst(nu),
       this.panelenVandaag(e, s),
+      this.huisStand(nu).catch((err: unknown) => {
+        this.opties.log?.warn({ err: (err as Error).message }, 'Stand van het huis ophalen mislukt');
+        return HUIS_ONBEKEND;
+      }),
     ]);
     const vandaag = vandaagUitUren(uren);
     const zelfTotaal = Math.max(0, vandaag.opgewektKwh - vandaag.teruggeleverdKwh);
@@ -167,6 +245,7 @@ export class HaBron implements GegevensBron {
       },
       perMaand: maanden,
       panelenVandaag,
+      huis,
     };
   }
 

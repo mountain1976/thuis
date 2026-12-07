@@ -37,6 +37,8 @@
   --koel: #1f5fd1;
   --koel-licht: #e5edfb;
   --koel-tekst: #1a4ba8;
+  /* Koelen op de donkere huisillustratie (tegenhanger van --warm-fel). */
+  --koel-fel: #5b9cf5;
 
   /* Teruglevering / in orde (groen) */
   --groen: #1e7a46;
@@ -1508,4 +1510,47 @@ dd {
   font-size: 13px;
   color: var(--zacht);
   line-height: 1.5;
+}
+
+/* ---------- Huisillustratie: ramen en airco-balken (alleen weergave) ---------- */
+
+/* Een raam licht warm op als er op die verdieping een lamp aan is; anders donker glas. */
+.huis .raam-licht {
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+.huis.licht-beneden .raam-beneden,
+.huis.licht-boven .raam-boven,
+.huis.licht-zolder .raam-zolder {
+  opacity: 1;
+}
+
+/* Het lichtschijnsel op de grond blijft zacht, zoals in het ontwerp. */
+.huis.licht-beneden .raam-schijnsel {
+  opacity: 0.22;
+}
+
+/* Airco-balk: alleen bij verwarmen (oranje) of koelen (blauw). */
+.huis .airco-balk {
+  display: none;
+}
+
+.huis.airco-woonkamer-verwarmen .airco-woonkamer,
+.huis.airco-slaapkamer-verwarmen .airco-slaapkamer {
+  display: inline;
+  fill: var(--warm-fel);
+}
+
+.huis.airco-woonkamer-koelen .airco-woonkamer,
+.huis.airco-slaapkamer-koelen .airco-slaapkamer {
+  display: inline;
+  fill: var(--koel-fel);
+}
+
+/* Oplichten zonder overgang bij prefers-reduced-motion. */
+@media (prefers-reduced-motion: reduce) {
+  .huis .raam-licht {
+    transition: none;
+  }
 }
