@@ -171,7 +171,7 @@ function EnergieWebsite({ nu, data }: { nu: Date; data: EnergieData }) {
       <section className="kaart" aria-labelledby="per-uur">
         <div className="kaart-kop kaart-kop-wrap">
           <h2 id="per-uur">Opwek en verbruik per uur</h2>
-          <Legenda />
+          <Legenda metVerwachting={heeftVerwachting(data.perUur)} />
         </div>
         <PerUur uren={data.perUur} verwachtTotaal={data.verwachtTotaalKwh} hoogte={180} />
       </section>
@@ -223,7 +223,12 @@ function Cijfer({ label, waarde }: { label: string; waarde: string }) {
   );
 }
 
-function Legenda() {
+/** Zolang er geen Forecast.Solar is, is er geen verwachting per uur. */
+export function heeftVerwachting(uren: EnergieUur[]): boolean {
+  return uren.some((u) => u.verwachtKwh !== null);
+}
+
+function Legenda({ metVerwachting }: { metVerwachting: boolean }) {
   return (
     <div className="legenda klein zacht">
       <span>
@@ -236,7 +241,7 @@ function Legenda() {
       </span>
       <span>
         <span className="vlak vlak-verwacht" />
-        Verwachting
+        {metVerwachting ? 'Verwachting' : 'Verwachting nog niet beschikbaar'}
       </span>
     </div>
   );
@@ -380,7 +385,9 @@ function EnergieTelefoon({ data }: { data: EnergieData }) {
       <div className="kaart-compact">
         <div className="kaart-kop">
           <span className="nacht-titel kop-donker">Per uur</span>
-          <span className="heel-klein zacht">opwek · verbruik · verwachting</span>
+          <span className="heel-klein zacht">
+            opwek · verbruik · {heeftVerwachting(data.perUur) ? 'verwachting' : 'verwachting nog niet beschikbaar'}
+          </span>
         </div>
         <PerUur uren={data.perUur} verwachtTotaal={data.verwachtTotaalKwh} hoogte={84} />
       </div>

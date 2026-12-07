@@ -149,7 +149,11 @@ function OverzichtWebsite({ data, ga }: { data: OverzichtData; ga: (pad: string)
         <div className="kaart">
           <div className="kaart-kop">
             <h2>Zon vandaag</h2>
-            <span className="klein zacht">opgewekt · verwachting (lichter)</span>
+            <span className="klein zacht">
+              {data.zonPerUur.some((u) => u.verwachtKwh !== null)
+                ? 'opgewekt · verwachting (lichter)'
+                : 'opgewekt · verwachting nog niet beschikbaar'}
+            </span>
           </div>
           <ZonPerUur uren={data.zonPerUur} />
         </div>

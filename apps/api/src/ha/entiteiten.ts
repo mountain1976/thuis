@@ -69,7 +69,7 @@ function alle(states: HaState[], ...filters: Filter[]): string[] {
 }
 
 const sensor = domein('sensor');
-const envoy = of(id(/^sensor\.envoy_/), naam(/^envoy\b/i));
+const envoy = of(id(/^sensor\.(\w+_)?envoy_/), naam(/\benvoy\b/i));
 const meter = of(id(/electricity_meter|dsmr|p1_meter/), naam(/electricity meter|elektriciteitsmeter|p1/i));
 /**
  * P1-meter (DSMR). Herkenning op apparaat (meter), device_class en woorden in id of naam,
@@ -138,11 +138,12 @@ export function zoekEntiteiten(states: HaState[]): Entiteiten {
 
   return {
     zonVermogen:
-      eerste(states, sensor, envoy, klasse('power'), id(/current_power_production|power_production$/)) ??
-      eerste(states, sensor, envoy, klasse('power'), niet(id(/consumption/))),
+      eerste(states, sensor, envoy, klasse('power'), woord(/current_power_production|power_production$|huidige_stroomproductie|huidige stroomproductie/i)) ??
+      eerste(states, sensor, envoy, klasse('power'), niet(woord(/consumption|verbruik/i))),
     zonEnergie:
-      eerste(states, sensor, envoy, klasse('energy'), id(/lifetime_energy_production/)) ??
-      eerste(states, sensor, envoy, klasse('energy'), id(/energy_production_today/)),
+      // De totale (lifetime) opwek, zoals het Energie-dashboard; Nederlandse namen ook.
+      eerste(states, sensor, envoy, klasse('energy'), woord(/lifetime_energy_production|totale_energieproductie|lifetime energy production|totale energieproductie/i)) ??
+      eerste(states, sensor, envoy, klasse('energy'), woord(/energy_production_today|energieproductie_vandaag|energieproductie vandaag/i)),
     netAfnameVermogen:
       eerste(states, sensor, meter, klasse('power'), niet(fase), woord(vermogenWoord), woord(afnameWoord)) ??
       bestaand(states, [P1_TERUGVAL.netAfnameVermogen])[0],

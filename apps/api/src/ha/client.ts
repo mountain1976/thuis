@@ -2,7 +2,8 @@
  * Alleen-lezen-verbinding met Home Assistant via de WebSocket-API.
  *
  * Deze client kan bewust GEEN apparaten bedienen: hij kent alleen get_states,
- * recorder-statistieken en de weersverwachting (weather.get_forecasts, die niets schakelt).
+ * recorder-statistieken, de energie-instellingen (energy/get_prefs) en de weersverwachting
+ * (weather.get_forecasts, die niets schakelt).
  * Bedienen (Hue, Atag, Daikin) komt pas met uitdrukkelijk akkoord, in een eigen module.
  */
 
@@ -39,11 +40,42 @@ export interface HaVerwachtingDag {
   precipitation?: number;
 }
 
+/** Energiebronnen zoals ingesteld in het Energie-dashboard van HA (statistic-id's). */
+export interface HaEnergieBronnen {
+  zon: string[];
+  afname: string[];
+  terug: string[];
+}
+
+/** Haalt de bronnen uit het antwoord van energy/get_prefs (oud en nieuw formaat van "grid"). */
+export function energieBronnenUitPrefs(prefs: unknown): HaEnergieBronnen {
+  const uit: HaEnergieBronnen = { zon: [], afname: [], terug: [] };
+  const bronnen = (prefs as { energy_sources?: unknown[] } | null)?.energy_sources;
+  if (!Array.isArray(bronnen)) return uit;
+  const tekst = (v: unknown): v is string => typeof v === 'string' && v !== '';
+  for (const b of bronnen as Record<string, unknown>[]) {
+    if (b.type === 'solar' && tekst(b.stat_energy_from)) uit.zon.push(b.stat_energy_from);
+    if (b.type === 'grid') {
+      for (const f of (b.flow_from as Record<string, unknown>[] | undefined) ?? []) {
+        if (tekst(f.stat_energy_from)) uit.afname.push(f.stat_energy_from);
+      }
+      for (const f of (b.flow_to as Record<string, unknown>[] | undefined) ?? []) {
+        if (tekst(f.stat_energy_to)) uit.terug.push(f.stat_energy_to);
+      }
+      if (tekst(b.stat_energy_from)) uit.afname.push(b.stat_energy_from);
+      if (tekst(b.stat_energy_to)) uit.terug.push(b.stat_energy_to);
+    }
+  }
+  return uit;
+}
+
 /** Wat de rest van de app van Home Assistant nodig heeft (ook te vervangen in tests). */
 export interface HaLezer {
   states(): Promise<HaState[]>;
   statistieken(vraag: HaStatistiekVraag): Promise<Record<string, HaStatistiekPunt[]>>;
   weersverwachting(entityId: string): Promise<HaVerwachtingDag[]>;
+  /** Bronnen uit het Energie-dashboard; ontbreekt in oudere tests/fakes. */
+  energieBronnen?(): Promise<HaEnergieBronnen>;
 }
 
 export class HaFout extends Error {}
@@ -91,6 +123,11 @@ export class HaWebSocketClient implements HaLezer {
       types: v.soorten,
       units: { energy: 'kWh', power: 'W', temperature: '°C', volume: 'm³' },
     })) as Record<string, HaStatistiekPunt[]>;
+  }
+
+  /** Energie-instellingen van HA (alleen lezen): welke statistieken het Energie-dashboard gebruikt. */
+  async energieBronnen(): Promise<HaEnergieBronnen> {
+    return energieBronnenUitPrefs(await this.vraag({ type: 'energy/get_prefs' }));
   }
 
   async weersverwachting(entityId: string): Promise<HaVerwachtingDag[]> {
