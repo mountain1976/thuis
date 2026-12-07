@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { RECHTEN, type ApiError, type Energie, type Klimaat, type LogRegel, type Overzicht, type Verlichting } from '@thuis/shared';
+import { RECHTEN, type ApiError, type Energie, type Klimaat, type LogRegel, type Overzicht, type Verlichting, type Gas } from '@thuis/shared';
 import type { GegevensBron } from '../bron.js';
 
 /**
@@ -44,6 +44,8 @@ export const schermRoutes: FastifyPluginAsync<{ bron: GegevensBron }> = async (a
   app.get('/verlichting', (request, reply): Promise<Verlichting | undefined> =>
     lever(request, reply, () => opts.bron.verlichting(new Date())),
   );
+  // Gas verraadt aanwezigheid (douchen): alleen beheerders.
+  app.get('/gas', (request, reply): Promise<Gas | undefined> => lever(request, reply, () => opts.bron.gas(new Date())));
   app.get('/logboek', (request, reply): Promise<LogRegel[] | undefined> =>
     lever(request, reply, () => opts.bron.logboek(new Date())),
   );

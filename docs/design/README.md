@@ -155,6 +155,14 @@ Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent 
 - **Waterdruk:** onder 1,0 bar "Te laag – bijvullen", 1,0–2,5 bar "Goed", daarboven "Hoog". De waterdruk van het tapwater telt niet mee.
 - **Storingen:** de Atag-integratie van HA heeft geen storingssensor. Zonder die sensor staat er "De Atag-koppeling meldt geen storingen" (we beweren dus niet dat er geen storing is).
 
+## Gasverbruik (alleen lezen, alleen beheerders)
+
+- **Op Energie** staat een kaart Gas met gas vandaag in m³ en euro (`TARIEVEN.gasPerM3` = 1,40113 €/m³) en staafjes per uur (vandaag), per dag (14), per week (12, vanaf maandag) en per maand (12). Alles komt uit de HA-statistieken van `sensor.gas_meter_gasverbruik` (change). De kleur is neutraal grijs, want gas is niet alleen verwarmen.
+- **Hoogste uren vandaag:** de drie grootste uurverbruiken.
+- **Hoe vaak de meter bijwerkt** meet de app zelf uit de HA-geschiedenis van de laatste 24 uur: de mediaan van de tussenpozen tijdens verbruik (pozen langer dan 90 min tellen niet mee). Tot 15 min telt als "per paar minuten", daarboven als "per uur".
+- **Lange douche (schatting):** alleen bij een meter die per paar minuten bijwerkt, en alleen met de cv-geschiedenis van de Atag. De regel: minstens 10 minuten aaneen meer dan 0,6 m³/u gas, terwijl de cv de kamer niet verwarmt (`hvac_action` ≠ heating). Het scherm noemt het altijd "schatting" en "waarschijnlijk tapwater", met uitleg; nooit als feit. Werkt de meter per uur, dan zegt het scherm waarom er geen schatting is en toont het alleen de gaspieken per uur.
+- **Gasten** krijgen 403 op `/api/gas`: douchetijden verraden aanwezigheid.
+
 ## Bouwvolgorde
 
 1. Skelet (monorepo, health-check, CI).
