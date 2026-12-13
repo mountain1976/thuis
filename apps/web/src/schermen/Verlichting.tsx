@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   SOORT_LABEL,
   type Apparaat,
-  type BedienActie,
+  type ApparaatStand,
   type BedienUitkomst,
   type Ruimte,
   type Verdieping,
@@ -13,145 +13,86 @@ import type { Laadstatus } from '../usePeriodiek';
 import { Foutmelding } from '../onderdelen/Foutmelding';
 
 /**
- * Verlichting: per ruimte (HA-gebied) de lampen, stekkers, schakelaars en scènes met hun
- * stand. Er is geen ontwerp voor dit scherm in docs/design/schermen/; het volgt de
- * kaartstijl van Klimaat en Beheer. Alleen beheerders: verraadt aanwezigheid.
+ * Verlichting: per ruimte (HA-gebied) de lampen, stekkers en schakelaars met hun stand.
+ * Er is geen ontwerp voor dit scherm in docs/design/schermen/; het volgt de kaartstijl van
+ * Klimaat en Beheer. Alleen beheerders: verraadt aanwezigheid.
  *
- * Bedienen kan alleen als de API het toestaat (bedienen = 'aan') en per apparaat
- * `bedienbaar` is (huis.json). Na een actie tonen we de stand die HA teruggeeft.
+ * Bedienen is alleen aan/uit per apparaat en "Alles uit" per ruimte. Het kan alleen als de
+ * API het toestaat (bedienen = 'aan') en het apparaat `bedienbaar` is (huis.json).
+ * Een tik zet de schakelaar meteen om (optimistisch); daarna tonen we de echte stand die HA
+ * teruggeeft. Mislukt het, dan gaat de schakelaar terug en staat er een duidelijke melding.
  */
 
 const VERDIEPING_TITEL: Record<Verdieping, string> = { beneden: 'Beneden', boven: 'Boven', zolder: 'Zolder' };
 
 const getal = new Intl.NumberFormat('nl-NL');
 
-type Bedien = (a: Apparaat, actie: BedienActie, waarde?: number) => Promise<void>;
-
 function details(a: Apparaat): string {
   const delen: string[] = [SOORT_LABEL[a.soort]];
+  if (a.stand === 'niet beschikbaar') delen.push('niet beschikbaar');
   if (a.helderheidProcent !== null) delen.push(`${a.helderheidProcent}%`);
-  if (a.kleurtemperatuurK !== null) delen.push(`${getal.format(a.kleurtemperatuurK)} K`);
   if (a.vermogenW !== null) delen.push(`${getal.format(a.vermogenW)} W`);
   return delen.join(' · ');
 }
 
-function StandLabel({ a }: { a: Apparaat }) {
-  if (a.stand === null) return null;
-  const tekst = a.stand === 'aan' ? 'Aan' : a.stand === 'uit' ? 'Uit' : 'Niet beschikbaar';
-  return <span className={`stand stand-${a.stand === 'niet beschikbaar' ? 'weg' : a.stand}`}>{tekst}</span>;
+function StandLabel({ stand }: { stand: ApparaatStand }) {
+  if (stand === 'niet beschikbaar') return null;
+  return <span className={`stand stand-${stand}`}>{stand === 'aan' ? 'Aan' : 'Uit'}</span>;
 }
 
-/** Schuif die pas verstuurt bij loslaten (niet bij elke pixel). */
-function Schuif({
-  label,
-  min,
-  max,
-  stap,
-  waarde,
-  eenheid,
+function ApparaatRij({
+  a,
+  kanBedienen,
   bezig,
-  opKies,
+  schakel,
 }: {
-  label: string;
-  min: number;
-  max: number;
-  stap: number;
-  waarde: number;
-  eenheid: string;
+  a: Apparaat;
+  kanBedienen: boolean;
   bezig: boolean;
-  opKies: (w: number) => void;
+  schakel: (a: Apparaat) => void;
 }) {
-  const [lokaal, setLokaal] = useState(waarde);
-  // Nieuwe waarde van de server: schuif volgt (patroon "state uit vorige props").
-  const [vorige, setVorige] = useState(waarde);
-  if (waarde !== vorige) {
-    setVorige(waarde);
-    setLokaal(waarde);
-  }
-  const verstuur = () => {
-    if (lokaal !== waarde) opKies(lokaal);
-  };
+  const weg = a.stand === 'niet beschikbaar';
+  const bedienbaar = kanBedienen && a.bedienbaar && !weg;
+  const aan = a.stand === 'aan';
+  const naamId = `naam-${a.id}`;
   return (
-    <label className="schuif">
-      <span className="heel-klein zacht">
-        {label}: {getal.format(lokaal)}
-        {eenheid}
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={stap}
-        value={lokaal}
-        disabled={bezig}
-        onChange={(e) => setLokaal(Number(e.target.value))}
-        onPointerUp={verstuur}
-        onKeyUp={verstuur}
-        onBlur={verstuur}
-      />
-    </label>
-  );
-}
-
-function ApparaatRij({ a, kanBedienen, bezig, bedien }: { a: Apparaat; kanBedienen: boolean; bezig: boolean; bedien: Bedien }) {
-  const bedienbaar = kanBedienen && a.bedienbaar && a.stand !== 'niet beschikbaar';
-  return (
-    <div className="apparaat-rij">
+    <div className={`apparaat-rij${weg ? ' apparaat-weg' : ''}`}>
       <div className="rij-tekst">
-        <div className="vet">{a.naam}</div>
+        <div className="vet" id={naamId}>
+          {a.naam}
+        </div>
         <div className="heel-klein zacht">{details(a)}</div>
-        {!bedienbaar && a.helderheidProcent !== null && (
-          <div className="helderheid" aria-hidden="true">
-            <div style={{ width: `${a.helderheidProcent}%` }} />
-          </div>
-        )}
-        {bedienbaar && a.stand === 'aan' && a.dimbaar && (
-          <Schuif
-            label="Helderheid"
-            min={1}
-            max={100}
-            stap={1}
-            waarde={a.helderheidProcent ?? 100}
-            eenheid="%"
-            bezig={bezig}
-            opKies={(w) => void bedien(a, 'helderheid', w)}
-          />
-        )}
-        {bedienbaar && a.stand === 'aan' && a.kleurtemperatuurBereikK && (
-          <Schuif
-            label="Kleurtemperatuur"
-            min={a.kleurtemperatuurBereikK[0]}
-            max={a.kleurtemperatuurBereikK[1]}
-            stap={100}
-            waarde={a.kleurtemperatuurK ?? a.kleurtemperatuurBereikK[0]}
-            eenheid=" K"
-            bezig={bezig}
-            opKies={(w) => void bedien(a, 'kleurtemperatuur', w)}
-          />
-        )}
       </div>
       {bedienbaar ? (
         <button
           type="button"
-          className={`knop schakel ${a.stand === 'aan' ? 'schakel-aan' : ''}`}
-          aria-pressed={a.stand === 'aan'}
-          aria-label={`${a.naam} ${a.stand === 'aan' ? 'uitzetten' : 'aanzetten'}`}
+          role="switch"
+          aria-checked={aan}
+          aria-labelledby={naamId}
+          aria-busy={bezig || undefined}
+          className={`schakelaar-knop${aan ? ' schakelaar-aan' : ''}${bezig ? ' schakelaar-bezig' : ''}`}
           disabled={bezig}
-          onClick={() => void bedien(a, a.stand === 'aan' ? 'uit' : 'aan')}
+          onClick={() => schakel(a)}
         >
-          {bezig ? '…' : a.stand === 'aan' ? 'Aan' : 'Uit'}
+          <span className="schakelaar-tekst" aria-hidden="true">
+            {aan ? 'Aan' : 'Uit'}
+          </span>
+          <span className="schakelaar-baan" aria-hidden="true">
+            <span className="schakelaar-bol" />
+          </span>
         </button>
       ) : (
-        <StandLabel a={a} />
+        <StandLabel stand={a.stand} />
       )}
     </div>
   );
 }
 
 function RuimteKaart({ ruimte, kanBedienen }: { ruimte: Ruimte; kanBedienen: boolean }) {
-  // Stand na een actie (uit HA) tot de volgende verversing.
+  // Echte stand uit HA na een actie, tot de volgende verversing.
   const [na, setNa] = useState<Record<string, Apparaat>>({});
-  const [bezig, setBezig] = useState<string | null>(null);
+  // Optimistische stand per apparaat terwijl de actie loopt.
+  const [verwacht, setVerwacht] = useState<Record<string, ApparaatStand>>({});
   const [melding, setMelding] = useState<{ fout: boolean; tekst: string } | null>(null);
   const [bevestig, setBevestig] = useState(false);
   // Verse gegevens van de server vervangen de stand van na de actie.
@@ -161,30 +102,54 @@ function RuimteKaart({ ruimte, kanBedienen }: { ruimte: Ruimte; kanBedienen: boo
     setNa({});
   }
 
-  const apparaten = ruimte.apparaten.map((a) => na[a.id] ?? a);
-  const schakelbaar = apparaten.filter((a) => a.soort !== 'scene');
-  const scenes = apparaten.filter((a) => a.soort === 'scene');
-  const aan = schakelbaar.filter((a) => a.stand === 'aan').length;
-  const uitDoel = schakelbaar.filter((a) => a.bedienbaar && a.stand === 'aan');
+  const apparaten = ruimte.apparaten.map((a) => {
+    const echt = na[a.id] ?? a;
+    const v = verwacht[a.id];
+    return v ? { ...echt, stand: v } : echt;
+  });
+  const aan = apparaten.filter((a) => a.stand === 'aan').length;
+  const uitDoel = apparaten.filter((a) => a.bedienbaar && a.stand === 'aan');
   const kopId = `ruimte-${ruimte.gebied ?? 'zonder'}`;
+  const ruimteBezig = Object.keys(verwacht).length > 0;
 
-  const verwerk = (u: BedienUitkomst) => {
-    setNa((v) => ({ ...v, ...Object.fromEntries(u.apparaten.map((a) => [a.id, a])) }));
-    setMelding(u.melding ? { fout: !u.gelukt, tekst: u.melding } : null);
-  };
-  const doe = async (sleutel: string, werk: () => Promise<BedienUitkomst>) => {
-    setBezig(sleutel);
+  const zetVerwacht = (ids: string[], stand: ApparaatStand | null) =>
+    setVerwacht((v) => {
+      const n = { ...v };
+      for (const id of ids) {
+        if (stand === null) delete n[id];
+        else n[id] = stand;
+      }
+      return n;
+    });
+
+  const voerUit = async (ids: string[], doel: ApparaatStand, werk: () => Promise<BedienUitkomst>) => {
     setMelding(null);
+    zetVerwacht(ids, doel);
     try {
-      verwerk(await werk());
+      const u = await werk();
+      // De echte stand uit HA, ook als het mislukte: de schakelaar springt dan terug.
+      setNa((v) => ({ ...v, ...Object.fromEntries(u.apparaten.map((a) => [a.id, a])) }));
+      if (!u.gelukt) setMelding({ fout: true, tekst: u.melding ?? 'Het schakelen is niet gelukt.' });
     } catch (err) {
-      setMelding({ fout: true, tekst: err instanceof Error ? err.message : String(err) });
+      setMelding({ fout: true, tekst: `Niet gelukt: ${err instanceof Error ? err.message : String(err)}` });
     } finally {
-      setBezig(null);
+      zetVerwacht(ids, null);
     }
   };
-  const bedien: Bedien = (a, actie, waarde) =>
-    doe(a.id, () => bedienApi({ apparaat: a.id, actie, ...(waarde !== undefined ? { waarde } : {}) }));
+
+  const schakel = (a: Apparaat) => {
+    const actie = a.stand === 'aan' ? 'uit' : 'aan';
+    void voerUit([a.id], actie, () => bedienApi({ apparaat: a.id, actie }));
+  };
+
+  const allesUit = () => {
+    setBevestig(false);
+    void voerUit(
+      uitDoel.map((a) => a.id),
+      'uit',
+      () => ruimteUitApi({ gebied: ruimte.gebied!, bevestigd: true }),
+    );
+  };
 
   return (
     <section className="kaart ruimte-kaart" aria-labelledby={kopId}>
@@ -192,37 +157,16 @@ function RuimteKaart({ ruimte, kanBedienen }: { ruimte: Ruimte; kanBedienen: boo
         <h2 id={kopId} className="h2-klein">
           {ruimte.naam}
         </h2>
-        {schakelbaar.length > 0 && (
+        {apparaten.length > 0 && (
           <span className="klein zacht">
-            {aan} van {schakelbaar.length} aan
+            {aan} van {apparaten.length} aan
           </span>
         )}
       </div>
-      {schakelbaar.map((a) => (
-        <ApparaatRij key={a.id} a={a} kanBedienen={kanBedienen} bezig={bezig !== null} bedien={bedien} />
+      {apparaten.map((a) => (
+        <ApparaatRij key={a.id} a={a} kanBedienen={kanBedienen} bezig={a.id in verwacht} schakel={schakel} />
       ))}
-      {scenes.length > 0 && (
-        <div className="scenes">
-          <span className="heel-klein zacht">Scènes</span>
-          <ul>
-            {scenes.map((s) =>
-              kanBedienen && s.bedienbaar && s.stand !== 'niet beschikbaar' ? (
-                <li key={s.id}>
-                  <button type="button" className="knop scene-knop" disabled={bezig !== null} onClick={() => void bedien(s, 'activeer')}>
-                    {s.naam}
-                  </button>
-                </li>
-              ) : (
-                <li key={s.id} className={`scene-label ${s.stand === 'niet beschikbaar' ? 'zacht' : ''}`}>
-                  {s.naam}
-                  {s.stand === 'niet beschikbaar' && ' · niet beschikbaar'}
-                </li>
-              ),
-            )}
-          </ul>
-        </div>
-      )}
-      {kanBedienen && ruimte.gebied && uitDoel.length > 0 && (
+      {kanBedienen && ruimte.gebied && (uitDoel.length > 0 || bevestig) && (
         <div className="ruimte-uit">
           {bevestig ? (
             <div role="group" aria-label={`Alles uit in ${ruimte.naam} bevestigen`} className="bevestig">
@@ -231,15 +175,7 @@ function RuimteKaart({ ruimte, kanBedienen }: { ruimte: Ruimte; kanBedienen: boo
                 {uitDoel.map((a) => a.naam).join(', ')}?
               </p>
               <div className="knoppen">
-                <button
-                  type="button"
-                  className="knop"
-                  disabled={bezig !== null}
-                  onClick={() => {
-                    setBevestig(false);
-                    void doe('ruimte', () => ruimteUitApi({ gebied: ruimte.gebied!, bevestigd: true }));
-                  }}
-                >
+                <button type="button" className="knop knop-donker" disabled={ruimteBezig || uitDoel.length === 0} onClick={allesUit}>
                   Ja, alles uit
                 </button>
                 <button type="button" className="knop" onClick={() => setBevestig(false)}>
@@ -248,8 +184,8 @@ function RuimteKaart({ ruimte, kanBedienen }: { ruimte: Ruimte; kanBedienen: boo
               </div>
             </div>
           ) : (
-            <button type="button" className="knop" disabled={bezig !== null} onClick={() => setBevestig(true)}>
-              Alles uit…
+            <button type="button" className="knop knop-breed" disabled={ruimteBezig} onClick={() => setBevestig(true)}>
+              Alles uit
             </button>
           )}
         </div>

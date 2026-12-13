@@ -37,7 +37,8 @@ Het volledige design doc (twee tabbladen: ontwerp en programma-opzet) staat in C
   - **Airco-balken:** de balk boven het raam beneden is de airco woonkamer, de balk boven het slaapkamerraam de airco slaapkamer. Oranje = verwarmen, blauw = koelen, uit of geen airco = geen balk. Bepaald uit `hvac_action` (heating/cooling) van de climate-entiteit, met `hvac_mode` (heat/cool) als terugval. De climate-entiteit per kamer staat in `huis.json` (`aircos`); zolang daar `null` staat (de Daikins zijn er nog niet), is er geen balk.
   - **Beweging:** ramen lichten zacht op; bij `prefers-reduced-motion` zonder overgang.
   - **Gasten zien geen brandende ramen en geen lampen:** verlichting verraadt of er iemand thuis is.
-- **Verlichting (scherm, alleen beheerders):** er is geen ontwerp voor dit scherm; het volgt de kaartstijl van Klimaat en Beheer. Per verdieping (Beneden, Boven, Zolder, Overige ruimtes) een kaart per HA-gebied met lampen, slimme stekkers, schakelaars, overige apparaten (ventilator, rolluik) en scènes. Per apparaat de stand (Aan, Uit, Niet beschikbaar), helderheid en kleurtemperatuur van lampen en het stroomverbruik van stekkers (als er een vermogenssensor op hetzelfde apparaat zit). Aan/uit is neutraal (donker/grijs): amber blijft voor de zon. Instellingen van apparaten (entity_category), verborgen en uitgeschakelde entiteiten tellen niet mee. Een stekker is een `switch` met device_class `outlet` of "stekker/plug" in de naam.
+- **Verlichting (scherm, alleen beheerders):** er is geen ontwerp voor dit scherm; het volgt de kaartstijl van Klimaat en Beheer. Per verdieping (Beneden, Boven, Zolder, Overige ruimtes) een kaart per HA-gebied met lampen, slimme stekkers, schakelaars, overige apparaten (ventilator, rolluik); geen scènes. Per apparaat de stand (Aan, Uit), de helderheid van lampen (alleen weergave) en het stroomverbruik van stekkers (als er een vermogenssensor op hetzelfde apparaat zit). Aan/uit is neutraal (donker/grijs): amber blijft voor de zon. Instellingen van apparaten (entity_category), verborgen en uitgeschakelde entiteiten tellen niet mee. Een stekker is een `switch` met device_class `outlet` of "stekker/plug" in de naam. Niet beschikbaar (bijv. Leeslamp zonder stroom): uitgegrijsd, zonder schakelaar.
+- **Verlichting op de telefoon:** staat als vijfde tab in de tabbalk (Overzicht, Energie, Klimaat, Verlichting, Beheer). Dat wijkt af van App-Overzicht.dc.html (vier tabs), maar zonder tab is lampen bedienen op de telefoon onbereikbaar: de zijbalk is daar verborgen.
 
 ## Huidige installatie (6 december 2026)
 
@@ -105,12 +106,13 @@ Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent 
 9. **Tariefvakken:** bij overschot vóór 17:00 mag de woonkamer 1 °C verder dan het doel. Apparaten die kunnen wachten krijgen het advies om na 22:00 te draaien.
 10. **Vangnet in Home Assistant:** hoort HA 15 minuten niets van de backend, dan zet het de op zon gestarte apparaten uit.
 
-## Bedienen (lampen, stekkers, scènes)
+## Bedienen (lampen, stekkers: alleen aan/uit)
 
 - **Alleen beheerders.** Gasten krijgen 403 op `POST /api/bediening`, `POST /api/bediening/ruimte-uit` en `GET /api/auditlog` (controle in de API).
-- **De browser stuurt alleen (apparaat, actie[, waarde]).** Acties: aan, uit, helderheid (1–100 %), kleurtemperatuur (binnen het bereik van de lamp), activeer (scène). De API kiest de service zelf.
-- **Whitelist in code** (`apps/api/src/bediening/whitelist.ts`): `light.turn_on`, `light.turn_off`, `switch.turn_on`, `switch.turn_off`, `scene.turn_on`, en `climate.set_temperature` (alleen de Atag). Niets anders. De leesclient (`ha/client.ts`) blijft alleen-lezen; schakelen zit in `bediening/schakelclient.ts`.
-- **Opt-in per apparaat** in `apps/api/huis.json` onder `bediening`: standaard lampen en scènes ja, stekkers en schakelaars nee. Per entity-id `{"bedienbaar": true/false}`. Wat niet bedienbaar is, weigert de API (403), ook bij "alles uit".
+- **De browser stuurt alleen (apparaat, actie).** Acties: aan en uit; verder niets (geen helderheid, kleurtemperatuur of scènes). De API kiest de service zelf.
+- **Schakelaar per apparaat:** groot aanraakvlak (≥ 44 px), reageert op een tik. De schakelaar springt meteen om (optimistisch) en wacht dan op de echte stand uit HA; mislukt het, dan springt hij terug met een melding ("Lamp … reageert niet" of "Niet gelukt: Server niet bereikbaar").
+- **Whitelist in code** (`apps/api/src/bediening/whitelist.ts`): `light.turn_on`, `light.turn_off`, `switch.turn_on`, `switch.turn_off` en `climate.set_temperature` (alleen de Atag). Niets anders. De leesclient (`ha/client.ts`) blijft alleen-lezen; schakelen zit in `bediening/schakelclient.ts`.
+- **Opt-in per apparaat** in `apps/api/huis.json` onder `bediening`: standaard lampen ja, stekkers en schakelaars nee. Per entity-id `{"bedienbaar": true/false}`. Wat niet bedienbaar is, weigert de API (403), ook bij "alles uit".
 - **"Alles uit" per ruimte** vraagt eerst om bevestiging en zet alleen bedienbare apparaten uit die aan staan.
 - **Echte stand:** na een actie leest de API de stand opnieuw uit HA (tot ±4 s). Verandert er niets, dan meldt de app "Lamp … reageert niet".
 - **Auditlog** in SQLite (`DATA_DIR`, volume `thuis-data`): wie, wanneer, welk apparaat, actie, oude en nieuwe stand, gelukt.

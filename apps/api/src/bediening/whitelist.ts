@@ -10,7 +10,6 @@ export const TOEGESTANE_SERVICES = [
   'light.turn_off',
   'switch.turn_on',
   'switch.turn_off',
-  'scene.turn_on',
   // Alleen voor de Atag-thermostaat, via cvServiceVoor (12–23 °C, stap 0,5).
   'climate.set_temperature',
 ] as const;
@@ -27,41 +26,18 @@ export function isToegestaan(service: string): service is ToegestaneService {
   return (TOEGESTANE_SERVICES as readonly string[]).includes(service);
 }
 
-const ENTITY_ID = /^(light|switch|scene)\.[a-z0-9_]+$/;
+const ENTITY_ID = /^(light|switch)\.[a-z0-9_]+$/;
 
 /**
- * Vertaalt (apparaat, actie, waarde) naar een toegestane service, of geeft een
- * Nederlandse reden waarom dat niet kan.
+ * Vertaalt (apparaat, actie) naar een toegestane service, of geeft een Nederlandse reden
+ * waarom dat niet kan. Alleen aan/uit; geen helderheid, kleurtemperatuur of scènes.
  */
-export function serviceVoor(
-  entityId: string,
-  actie: BedienActie,
-  waarde: number | undefined,
-  kleurBereik: [number, number] | null,
-): ServiceAanroep | { fout: string } {
+export function serviceVoor(entityId: string, actie: BedienActie): ServiceAanroep | { fout: string } {
   if (!ENTITY_ID.test(entityId)) return { fout: 'Dit apparaat kan de app niet bedienen.' };
   const domein = entityId.split('.')[0]!;
-  const metData = (service: string, data: Record<string, number> = {}): ServiceAanroep | { fout: string } =>
-    isToegestaan(service) ? { service, entityId, data } : { fout: 'Deze actie is niet toegestaan.' };
-
-  if (domein === 'scene') return actie === 'activeer' ? metData('scene.turn_on') : { fout: 'Een scène kun je alleen activeren.' };
-  if (actie === 'aan') return metData(`${domein}.turn_on`);
-  if (actie === 'uit') return metData(`${domein}.turn_off`);
-  if (domein !== 'light') return { fout: 'Dit apparaat kan alleen aan of uit.' };
-  if (actie === 'helderheid') {
-    if (typeof waarde !== 'number' || !Number.isFinite(waarde) || waarde < 1 || waarde > 100) {
-      return { fout: 'Helderheid moet tussen 1 en 100% liggen.' };
-    }
-    return metData('light.turn_on', { brightness_pct: Math.round(waarde) });
-  }
-  if (actie === 'kleurtemperatuur') {
-    if (!kleurBereik) return { fout: 'Deze lamp heeft geen instelbare kleurtemperatuur.' };
-    if (typeof waarde !== 'number' || !Number.isFinite(waarde) || waarde < kleurBereik[0] || waarde > kleurBereik[1]) {
-      return { fout: `Kleurtemperatuur moet tussen ${kleurBereik[0]} en ${kleurBereik[1]} K liggen.` };
-    }
-    return metData('light.turn_on', { color_temp_kelvin: Math.round(waarde) });
-  }
-  return { fout: 'Onbekende actie.' };
+  const service = actie === 'aan' ? `${domein}.turn_on` : actie === 'uit' ? `${domein}.turn_off` : null;
+  if (service === null) return { fout: 'Onbekende actie: alleen aan of uit.' };
+  return isToegestaan(service) ? { service, entityId, data: {} } : { fout: 'Deze actie is niet toegestaan.' };
 }
 
 /** Harde grenzen voor de cv-thermostaat (Atag ONE). */

@@ -38,7 +38,8 @@ import { useNu, usePeriodiek, type Laadstatus } from './usePeriodiek';
 /**
  * App-schil volgens docs/design/schermen/:
  * - website (Main.dc.html): zijbalk met hoofdmenu, klok, weer en kamers; inhoud rechts;
- * - telefoon (App-Overzicht.dc.html): tabbalk onderaan met Overzicht, Energie, Klimaat, Beheer;
+ * - telefoon (App-Overzicht.dc.html): tabbalk onderaan met Overzicht, Energie, Klimaat, Verlichting, Beheer
+ *   (Verlichting is een afwijking van het ontwerp: anders is lampen bedienen op de telefoon onbereikbaar);
  * - gast (App-Gast.dc.html): geen menu, alleen kijken.
  */
 

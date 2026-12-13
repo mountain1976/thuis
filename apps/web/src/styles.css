@@ -225,7 +225,8 @@ a:hover {
     background: var(--kaart);
     border-top: 1px solid var(--rand);
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     font-size: 12px;
   }
 
@@ -1583,22 +1584,6 @@ dd {
   border-top: 1px solid var(--lijn);
 }
 
-.helderheid {
-  margin-top: 6px;
-  height: 4px;
-  width: 120px;
-  max-width: 100%;
-  border-radius: 999px;
-  background: var(--lijn);
-  overflow: hidden;
-}
-
-/* Neutraal: geel/amber is voorbehouden aan de zon. */
-.helderheid > div {
-  height: 100%;
-  background: var(--tekst);
-}
-
 .stand {
   font-size: 12px;
   font-weight: 600;
@@ -1617,57 +1602,98 @@ dd {
   color: var(--zacht);
 }
 
-.stand-weg {
-  border: 1px dashed var(--rand);
+/* Niet beschikbaar (bijv. lamp zonder stroom): uitgegrijsd, geen schakelaar. */
+.apparaat-weg {
+  opacity: 0.5;
+}
+
+/*
+ * Aan/uit-schakelaar (alleen beheerders). Neutraal: aan = donker, uit = licht; geel/amber is
+ * voorbehouden aan de zon. Het hele vlak (minstens 44 × 88 px) is aanraakbaar en reageert op
+ * een tik, niet op hover.
+ */
+.schakelaar-knop {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  min-height: var(--raak);
+  min-width: 88px;
+  padding: 0 4px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font: 600 14px var(--font);
   color: var(--zacht);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.scenes {
-  border-top: 1px solid var(--lijn);
-  padding-top: 8px;
+.schakelaar-baan {
+  position: relative;
+  width: 52px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--lijn);
+  border: 1px solid var(--rand-knop);
+  transition: background 0.15s ease;
 }
 
-.scenes ul {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.schakelaar-bol {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+  transition: transform 0.15s ease;
 }
 
-
-/* Bedienen (alleen beheerders). Neutraal: aan = donker, uit = licht. */
-.schakel {
-  align-self: center;
-  min-width: 64px;
+.schakelaar-aan {
+  color: var(--tekst);
 }
 
-.schakel-aan {
+.schakelaar-aan .schakelaar-baan {
+  background: var(--tekst);
+  border-color: var(--tekst);
+}
+
+.schakelaar-aan .schakelaar-bol {
+  transform: translateX(20px);
+}
+
+/* Bezig: de schakelaar staat al om (optimistisch) en wacht op Home Assistant. */
+.schakelaar-bezig {
+  cursor: progress;
+}
+
+.schakelaar-bezig .schakelaar-baan {
+  opacity: 0.6;
+}
+
+.schakelaar-knop:focus-visible {
+  outline: 2px solid var(--tekst);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schakelaar-baan,
+  .schakelaar-bol {
+    transition: none;
+  }
+}
+
+.knop-donker {
   background: var(--tekst);
   border-color: var(--tekst);
   color: #fff;
 }
 
-.schuif {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 6px;
-  max-width: 260px;
-}
-
-.schuif input[type='range'] {
+.ruimte-uit .knop-breed {
   width: 100%;
-  min-height: var(--raak);
-  accent-color: var(--tekst);
-}
-
-.scene-label {
-  font-size: 13px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--rand);
 }
 
 .ruimte-uit {

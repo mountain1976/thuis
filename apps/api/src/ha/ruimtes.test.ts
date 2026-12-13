@@ -48,6 +48,10 @@ const STATES = [
 describe('apparaten per gebied', () => {
   const ruimtes = apparatenPerGebied(STATES, REG, CONFIG);
 
+  it('toont geen scènes meer (de app bedient alleen aan/uit)', () => {
+    expect(ruimtes.flatMap((r) => r.apparaten).some((a) => a.id.startsWith('scene.'))).toBe(false);
+  });
+
   it('groepeert per gebied, sorteert op verdieping en herkent de soort', () => {
     expect(ruimtes.map((r) => [r.naam, r.verdieping])).toEqual([
       ['Woonkamer', 'beneden'],
@@ -56,9 +60,8 @@ describe('apparaten per gebied', () => {
       ['Zonder ruimte', null],
     ]);
     expect(ruimtes[0]!.apparaten).toEqual([
-      { id: 'light.bank', naam: 'Lamp bank', soort: 'lamp', stand: 'aan', helderheidProcent: 60, kleurtemperatuurK: 2700, vermogenW: null, bedienbaar: true, dimbaar: true, kleurtemperatuurBereikK: [2200, 6500] },
-      { id: 'switch.tv', naam: 'Stekker tv', soort: 'stekker', stand: 'aan', helderheidProcent: null, kleurtemperatuurK: null, vermogenW: 84, bedienbaar: false, dimbaar: false, kleurtemperatuurBereikK: null },
-      { id: 'scene.woonkamer_avond', naam: 'Avond', soort: 'scene', stand: null, helderheidProcent: null, kleurtemperatuurK: null, vermogenW: null, bedienbaar: true, dimbaar: false, kleurtemperatuurBereikK: null },
+      { id: 'light.bank', naam: 'Lamp bank', soort: 'lamp', stand: 'aan', helderheidProcent: 60, vermogenW: null, bedienbaar: true },
+      { id: 'switch.tv', naam: 'Stekker tv', soort: 'stekker', stand: 'aan', helderheidProcent: null, vermogenW: 84, bedienbaar: false },
     ]);
   });
 

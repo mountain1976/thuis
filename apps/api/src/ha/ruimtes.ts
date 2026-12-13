@@ -4,7 +4,7 @@ import { getal, watt } from './berekening.js';
 import type { HaRegisters, HaState } from './client.js';
 
 /**
- * Apparaten per HA-gebied, alleen lezen: lampen, stekkers en schakelaars, scènes en
+ * Apparaten per HA-gebied, alleen lezen: lampen, stekkers en schakelaars en
  * andere bedienbare apparaten (ventilator, rolluik). Instellingen van apparaten
  * (entity_category), verborgen en uitgeschakelde entiteiten tellen niet mee.
  */
@@ -12,7 +12,6 @@ import type { HaRegisters, HaState } from './client.js';
 const DOMEINEN: Record<string, ApparaatSoort> = {
   light: 'lamp',
   switch: 'schakelaar',
-  scene: 'scene',
   fan: 'overig',
   cover: 'overig',
 };
@@ -30,20 +29,8 @@ function soortVan(st: HaState): ApparaatSoort | null {
   return soort;
 }
 
-/** Dimbaar en kleurtemperatuur uit supported_color_modes (HA-lampen). */
-function lampKunnen(st: HaState): { dimbaar: boolean; bereik: [number, number] | null } {
-  const modi = Array.isArray(st.attributes.supported_color_modes) ? (st.attributes.supported_color_modes as string[]) : [];
-  const dimbaar = modi.some((m) => m !== 'onoff');
-  const min = Number(st.attributes.min_color_temp_kelvin);
-  const max = Number(st.attributes.max_color_temp_kelvin);
-  const bereik: [number, number] | null =
-    modi.includes('color_temp') && Number.isFinite(min) && Number.isFinite(max) && min < max ? [min, max] : null;
-  return { dimbaar, bereik };
-}
-
-function standVan(st: HaState, soort: ApparaatSoort): Apparaat['stand'] {
+function standVan(st: HaState): Apparaat['stand'] {
   if (st.state === 'unavailable' || st.state === 'unknown') return 'niet beschikbaar';
-  if (soort === 'scene') return null;
   if (st.entity_id.startsWith('cover.')) return st.state === 'closed' ? 'uit' : 'aan';
   return st.state === 'on' ? 'aan' : 'uit';
 }
@@ -70,13 +57,11 @@ export function apparatenPerGebied(states: HaState[], reg: HaRegisters, config: 
     if (regel?.entity_category || regel?.hidden_by || regel?.disabled_by) continue;
     const apparaat = regel?.device_id ? apparaten.get(regel.device_id) : undefined;
     const gebiedId = regel?.area_id ?? apparaat?.area_id ?? null;
-    const stand = standVan(st, soort);
+    const stand = standVan(st);
     const aan = stand === 'aan';
     const helderheid = getal({ ...st, state: String(st.attributes.brightness ?? '') });
-    const kelvin = getal({ ...st, state: String(st.attributes.color_temp_kelvin ?? '') });
     const vermogen = regel?.device_id ? vermogenPerApparaat.get(regel.device_id) : undefined;
     const vermogenW = vermogen ? watt(vermogen) : null;
-    const kunnen = soort === 'lamp' ? lampKunnen(st) : { dimbaar: false, bereik: null };
     const lijst = perGebied.get(gebiedId) ?? [];
     lijst.push({
       id: st.entity_id,
@@ -84,11 +69,8 @@ export function apparatenPerGebied(states: HaState[], reg: HaRegisters, config: 
       soort,
       stand,
       helderheidProcent: soort === 'lamp' && aan && helderheid !== null ? Math.round((helderheid / 255) * 100) : null,
-      kleurtemperatuurK: soort === 'lamp' && aan && kelvin !== null ? Math.round(kelvin) : null,
       vermogenW: vermogenW === null ? null : Math.round(vermogenW),
       bedienbaar: isBedienbaar(config, st.entity_id, soort),
-      dimbaar: kunnen.dimbaar,
-      kleurtemperatuurBereikK: kunnen.bereik,
     });
     perGebied.set(gebiedId, lijst);
   }

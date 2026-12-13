@@ -73,36 +73,38 @@ function maak(opties: { dood?: string[]; uit?: boolean; maxPerMinuut?: number } 
 }
 
 describe('whitelist', () => {
-  it('kent alleen de zes toegestane services', () => {
+  it('kent alleen de vijf toegestane services (geen scènes)', () => {
     expect([...TOEGESTANE_SERVICES]).toEqual([
       'light.turn_on',
       'light.turn_off',
       'switch.turn_on',
       'switch.turn_off',
-      'scene.turn_on',
       'climate.set_temperature',
     ]);
   });
 
   it('vertaalt acties naar services en weigert de rest', () => {
-    expect(serviceVoor('light.bank', 'helderheid', 40, null)).toEqual({ service: 'light.turn_on', entityId: 'light.bank', data: { brightness_pct: 40 } });
-    expect(serviceVoor('switch.tv', 'uit', undefined, null)).toMatchObject({ service: 'switch.turn_off' });
-    expect(serviceVoor('scene.avond', 'activeer', undefined, null)).toMatchObject({ service: 'scene.turn_on' });
-    expect(serviceVoor('lock.voordeur', 'uit', undefined, null)).toHaveProperty('fout');
-    expect(serviceVoor('climate.atag', 'aan', undefined, null)).toHaveProperty('fout');
-    expect(serviceVoor('switch.tv', 'helderheid', 50, null)).toHaveProperty('fout');
-    expect(serviceVoor('light.bank', 'helderheid', 0, null)).toHaveProperty('fout');
-    expect(serviceVoor('light.bank', 'kleurtemperatuur', 9000, [2200, 6500])).toHaveProperty('fout');
+    expect(serviceVoor('light.bank', 'aan')).toEqual({ service: 'light.turn_on', entityId: 'light.bank', data: {} });
+    expect(serviceVoor('light.bank', 'uit')).toEqual({ service: 'light.turn_off', entityId: 'light.bank', data: {} });
+    expect(serviceVoor('switch.tv', 'aan')).toMatchObject({ service: 'switch.turn_on' });
+    expect(serviceVoor('switch.tv', 'uit')).toMatchObject({ service: 'switch.turn_off' });
+    expect(serviceVoor('scene.avond', 'aan')).toHaveProperty('fout');
+    expect(serviceVoor('lock.voordeur', 'uit')).toHaveProperty('fout');
+    expect(serviceVoor('climate.atag', 'aan')).toHaveProperty('fout');
+    // Oude acties (helderheid, kleurtemperatuur, scène activeren) bestaan niet meer.
+    for (const oud of ['helderheid', 'kleurtemperatuur', 'activeer']) {
+      expect(serviceVoor('light.bank', oud as never)).toHaveProperty('fout');
+    }
   });
 });
 
 describe('Bediening', () => {
   it('schakelt een lamp, leest de echte stand terug en schrijft het auditlog', async () => {
     const { bediening, audit } = maak();
-    const u = await bediening.voer('arjan@example.com', { apparaat: 'light.bank', actie: 'helderheid', waarde: 40 });
+    const u = await bediening.voer('arjan@example.com', { apparaat: 'light.bank', actie: 'uit' });
     expect(u.gelukt).toBe(true);
-    expect(u.apparaten[0]).toMatchObject({ id: 'light.bank', stand: 'aan', helderheidProcent: 40 });
-    expect(audit.lijst()[0]).toMatchObject({ wie: 'arjan@example.com', apparaat: 'light.bank', actie: 'helderheid 40', oud: 'aan 100% 3000 K', nieuw: 'aan 40% 3000 K', gelukt: true });
+    expect(u.apparaten[0]).toMatchObject({ id: 'light.bank', stand: 'uit' });
+    expect(audit.lijst()[0]).toMatchObject({ wie: 'arjan@example.com', apparaat: 'light.bank', actie: 'uit', oud: 'aan 100%', nieuw: 'uit', gelukt: true });
   });
 
   it('meldt "reageert niet" als HA de stand niet verandert', async () => {
@@ -111,7 +113,7 @@ describe('Bediening', () => {
     expect(u.gelukt).toBe(false);
     expect(u.melding).toMatch(/^Lamp .* reageert niet/);
     expect(u.apparaten[0]!.stand).toBe('aan');
-    expect(audit.lijst()[0]).toMatchObject({ gelukt: false, oud: 'aan 100% 3000 K', nieuw: 'aan 100% 3000 K' });
+    expect(audit.lijst()[0]).toMatchObject({ gelukt: false, oud: 'aan 100%', nieuw: 'aan 100%' });
   });
 
   it('bedient alleen wat op bedienbaar staat (ook niet via de API om te zeilen)', async () => {
@@ -180,6 +182,10 @@ describe('routes', () => {
     expect(r.statusCode).toBe(200);
     expect(aanroepen).toEqual([{ service: 'light.turn_off', entityId: 'light.bank', data: {} }]);
     expect((await a.inject({ method: 'POST', url: '/bediening', payload: { apparaat: 'light.bank', actie: 'ontgrendel' } })).statusCode).toBe(400);
+    // Helderheid, kleurtemperatuur en scènes kan de app niet meer: alleen aan/uit.
+    for (const actie of ['helderheid', 'kleurtemperatuur', 'activeer']) {
+      expect((await a.inject({ method: 'POST', url: '/bediening', payload: { apparaat: 'light.bank', actie, waarde: 40 } })).statusCode).toBe(400);
+    }
     expect((await a.inject({ method: 'GET', url: '/auditlog' })).json()).toHaveLength(1);
     await a.close();
   });
@@ -199,7 +205,7 @@ describe('cv instellen (Atag ONE)', () => {
     expect(cvServiceVoor(ATAG, ATAG, 12)).not.toHaveProperty('fout');
     expect(cvServiceVoor(ATAG, ATAG, 23)).not.toHaveProperty('fout');
     // Via het gewone bedienen kan een climate-entiteit nooit.
-    expect(serviceVoor(ATAG, 'aan', undefined, null)).toHaveProperty('fout');
+    expect(serviceVoor(ATAG, 'aan')).toHaveProperty('fout');
   });
 
   function maakCv(opties: { dood?: boolean; uit?: boolean; atag?: string } = {}) {

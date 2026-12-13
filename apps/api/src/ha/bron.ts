@@ -257,7 +257,7 @@ export class HaBron implements GegevensBron {
     return uit;
   }
 
-  /** Ruimtes met hun apparaten (lampen, stekkers, schakelaars, scènes), alleen lezen. */
+  /** Ruimtes met hun apparaten (lampen, stekkers, schakelaars), alleen lezen. */
   async verlichting(nu: Date): Promise<Verlichting> {
     const lezer = this.opties.lezer;
     if (!lezer.registers) throw new Error('de gebieden van Home Assistant zijn niet beschikbaar');
