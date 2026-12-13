@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { RECHTEN, type ApiError, type Energie, type Klimaat, type LogRegel, type Overzicht, type Verlichting, type Gas } from '@thuis/shared';
+import { RECHTEN, isEnergiePeriode, type ApiError, type Energie, type Klimaat, type LogRegel, type Overzicht, type Verlichting, type Gas } from '@thuis/shared';
 import type { GegevensBron } from '../bron.js';
 
 /**
@@ -34,9 +34,15 @@ export const schermRoutes: FastifyPluginAsync<{ bron: GegevensBron }> = async (a
   app.get('/overzicht', (request, reply): Promise<Overzicht | undefined> =>
     lever(request, reply, () => opts.bron.overzicht(new Date())),
   );
-  app.get('/energie', (request, reply): Promise<Energie | undefined> =>
-    lever(request, reply, () => opts.bron.energie(new Date())),
-  );
+  // ?periode=vandaag (standaard) of ?periode=gisteren. Alleen lezen.
+  app.get('/energie', async (request, reply): Promise<Energie | undefined> => {
+    const periode = (request.query as { periode?: unknown } | undefined)?.periode ?? 'vandaag';
+    if (!isEnergiePeriode(periode)) {
+      void reply.code(400).send({ error: 'Bad Request', message: 'Onbekende periode: gebruik vandaag of gisteren.' } satisfies ApiError);
+      return;
+    }
+    return lever(request, reply, () => opts.bron.energie(new Date(), periode));
+  });
   app.get('/klimaat', (request, reply): Promise<Klimaat | undefined> =>
     lever(request, reply, () => opts.bron.klimaat(new Date())),
   );

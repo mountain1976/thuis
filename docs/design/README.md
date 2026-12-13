@@ -173,6 +173,15 @@ Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent 
 - Meldingen: "Je sessie is verlopen, we loggen je opnieuw in" (blauw-grijze info-label, geen fout) of "Server niet bereikbaar" (netwerk of tunnel). Bij een storing blijven de laatst bekende gegevens staan met "je ziet de gegevens van 21:04".
 - De service worker bewaart alleen de app-schil (js, css, iconen, lettertypen). Pagina's gaan netwerk-eerst, zodat een verlopen sessie nooit gemaskeerd wordt door een oude pagina; alleen zonder netwerk komt de laatste pagina uit de cache. Doorverwijzingen worden nooit bewaard. `/api/` en `/cdn-cgi/` komen nooit uit de cache.
 
+## Energie: periodekeuze
+
+- **Knoppen:** Vandaag, Gisteren, Week, Maand, Jaar (in die volgorde). Vandaag en Gisteren werken; Week, Maand en Jaar staan uit tot de historie uit Home Assistant er is (zoals voorheen; uitleg in de tooltip).
+- **Gisteren** = de vorige kalenderdag, 00:00–24:00 Nederlandse tijd (ook goed op dagen van 23 of 25 uur). Dezelfde blokken en grafiek per uur, zonder verwachting en zonder panelen (daar is geen historie per paneel van). "Stroom nu", de huisillustratie en de opbrengst per maand blijven live.
+- **URL:** `?periode=gisteren`, zodat terug-knop en herladen werken. Vandaag staat niet in de URL. Na het wisselen toont het scherm geen gegevens van de vorige keuze, maar "Energie ophalen…".
+- **Lege staat:** heeft Home Assistant voor die dag geen uurwaarden (`heeftGegevens: false`), dan "Geen gegevens voor gisteren" in plaats van nullen.
+- **Telefoon:** titel op een eigen regel, de knoppen daaronder over de volle breedte; tikvlakken 44 px; past het niet, dan scrollt alleen de knoppenrij horizontaal. Onder 400 px korte labels (Gist., Wk, Mnd) met de volle naam als `aria-label`. Getest op 360 en 390 px (Edge, apparaatemulatie): geen horizontale overflow.
+- De Gas-kaart houdt zijn eigen keuze (Vandaag/Dag/Week/Maand); op de telefoon verdelen die vier knoppen nu de breedte, zodat ze op 360 px binnen de kaart blijven.
+
 ## Bouwvolgorde
 
 1. Skelet (monorepo, health-check, CI).

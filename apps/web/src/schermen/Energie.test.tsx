@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { voorbeeldEnergie, type Energie as EnergieData } from '@thuis/shared';
 import { Energie } from './Energie';
 import { beschrijfStromen } from '../onderdelen/HuisIllustratie';
@@ -60,16 +60,53 @@ describe('Energie (website)', () => {
     expect(screen.getByText('1,28')).toBeTruthy();
   });
 
-  it('heeft alleen Dag als periode zolang er geen historie is', () => {
+  it('heeft Vandaag, Gisteren, Week, Maand en Jaar; alleen Vandaag en Gisteren werken nu', () => {
     toon(voorbeeldEnergie(NU));
-    const groep = screen.getAllByRole('group', { name: 'Periode' })[0]!;
+    const groep = screen.getByRole('group', { name: 'Periode' });
     const knoppen = within(groep).getAllByRole('button') as HTMLButtonElement[];
-    expect(knoppen.map((k) => [k.textContent, k.disabled])).toEqual([
-      ['Dag', false],
+    expect(knoppen.map((k) => [k.getAttribute('aria-label'), k.disabled])).toEqual([
+      ['Vandaag', false],
+      ['Gisteren', false],
       ['Week', true],
       ['Maand', true],
       ['Jaar', true],
     ]);
+    // Korte labels voor smalle schermen; de volle naam staat in aria-label.
+    expect(knoppen.map((k) => k.querySelector('.seg-kort')?.textContent)).toEqual(['Vandaag', 'Gist.', 'Wk', 'Mnd', 'Jaar']);
+    expect(screen.getByRole('button', { name: 'Vandaag' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('kiest gisteren via de knop', () => {
+    const kies = vi.fn();
+    render(<Energie nu={NU} status={{ kind: 'ok', data: voorbeeldEnergie(NU) }} kiesPeriode={kies} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Gisteren' }));
+    expect(kies).toHaveBeenCalledWith('gisteren');
+  });
+
+  it('toont gisteren met dezelfde blokken, zonder panelen; stroom nu blijft live', () => {
+    render(<Energie nu={NU} status={{ kind: 'ok', data: voorbeeldEnergie(NU, 'gisteren') }} periode="gisteren" />);
+    expect(screen.getByRole('button', { name: 'Gisteren' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Gisteren' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Opwek en verbruik per uur · gisteren' })).toBeTruthy();
+    expect(screen.getByText('Waar gaat je stroom nu heen')).toBeTruthy();
+    expect(screen.queryByText('Panelen vandaag')).toBeNull();
+    // Een afgelopen dag heeft geen verwachting: niet in de legenda.
+    expect(screen.queryByText(/Verwachting/)).toBeNull();
+    expect(screen.getByText(/Dinsdag 14 april/)).toBeTruthy();
+  });
+
+  it('toont geen gegevens van een andere periode terwijl de nieuwe laadt', () => {
+    render(<Energie nu={NU} status={{ kind: 'ok', data: voorbeeldEnergie(NU) }} periode="gisteren" />);
+    expect(screen.getByText('Energie ophalen…')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Vandaag' })).toBeNull();
+  });
+
+  it('toont een nette lege staat als er voor gisteren geen gegevens zijn', () => {
+    const leeg = { ...voorbeeldEnergie(NU, 'gisteren'), heeftGegevens: false };
+    render(<Energie nu={NU} status={{ kind: 'ok', data: leeg }} periode="gisteren" />);
+    expect(screen.getAllByText('Geen gegevens voor gisteren').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Opgewekt')).toBeNull();
+    expect(screen.queryByText(/bespaard/)).toBeNull();
   });
 });
 

@@ -1,9 +1,11 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import {
   ROL_LABEL,
   schermenVoor,
   type Beheer as BeheerData,
+  isEnergiePeriode,
   type Energie as EnergieData,
+  type EnergiePeriode,
   type Gas as GasData,
   type Klimaat as KlimaatData,
   type LogRegel,
@@ -111,6 +113,40 @@ function usePad(): [string, (pad: string) => void] {
   return [pad, ga];
 }
 
+function leesPeriode(): EnergiePeriode {
+  const p = new URLSearchParams(window.location.search).get('periode');
+  return isEnergiePeriode(p) ? p : 'vandaag';
+}
+
+/**
+ * Gekozen periode van Energie, in de URL (?periode=gisteren), zodat terug-knop en herladen
+ * werken. Vandaag staat er niet in (dat is de standaard).
+ */
+function useEnergiePeriode(pad: string): [EnergiePeriode, (p: EnergiePeriode) => void] {
+  const [periode, setPeriode] = useState(leesPeriode);
+  // Ander scherm geopend (menu/tab): periode opnieuw uit de URL (patroon "state uit vorige props").
+  const [vorigPad, setVorigPad] = useState(pad);
+  if (pad !== vorigPad) {
+    setVorigPad(pad);
+    setPeriode(leesPeriode());
+  }
+  useEffect(() => {
+    const opPop = () => setPeriode(leesPeriode());
+    window.addEventListener('popstate', opPop);
+    return () => window.removeEventListener('popstate', opPop);
+  }, []);
+  const kies = (p: EnergiePeriode) => {
+    if (p === periode) return;
+    const zoek = new URLSearchParams(window.location.search);
+    if (p === 'vandaag') zoek.delete('periode');
+    else zoek.set('periode', p);
+    const q = zoek.toString();
+    window.history.pushState(null, '', `${window.location.pathname}${q ? `?${q}` : ''}`);
+    setPeriode(p);
+  };
+  return [periode, kies];
+}
+
 function MenuLink({
   scherm,
   actief,
@@ -141,6 +177,8 @@ function SchermInhoud({
   nu,
   overzicht,
   energie,
+  energiePeriode,
+  kiesEnergiePeriode,
   gas,
   klimaat,
   logboek,
@@ -152,6 +190,8 @@ function SchermInhoud({
   nu: Date;
   overzicht: Laadstatus<OverzichtData>;
   energie: Laadstatus<EnergieData>;
+  energiePeriode: EnergiePeriode;
+  kiesEnergiePeriode: (p: EnergiePeriode) => void;
   gas: Laadstatus<GasData>;
   klimaat: Laadstatus<KlimaatData>;
   logboek: Laadstatus<LogRegel[]>;
@@ -160,7 +200,7 @@ function SchermInhoud({
   ga: (pad: string) => void;
 }) {
   if (scherm.id === 'overzicht') return <Overzicht nu={nu} status={overzicht} ga={ga} />;
-  if (scherm.id === 'energie') return <Energie nu={nu} status={energie} gas={gas} />;
+  if (scherm.id === 'energie') return <Energie nu={nu} status={energie} gas={gas} periode={energiePeriode} kiesPeriode={kiesEnergiePeriode} />;
   if (scherm.id === 'klimaat') return <Klimaat status={klimaat} ga={ga} />;
   if (scherm.id === 'logboek') return <Logboek status={logboek} />;
   if (scherm.id === 'beheer') return <Beheer status={beheer} ga={ga} />;
@@ -184,7 +224,9 @@ export function App() {
   const beheerder = sessie.kind === 'ok' && sessie.me.rol === 'beheerder';
   // Weer en kamers staan in de zijbalk van elk scherm, dus het overzicht ververst altijd.
   const overzicht = usePeriodiek(fetchOverzicht, OVERZICHT_VERVERS_MS, beheerder);
-  const energie = usePeriodiek(fetchEnergie, ENERGIE_VERVERS_MS, beheerder && pad === '/energie');
+  const [energiePeriode, kiesEnergiePeriode] = useEnergiePeriode(pad);
+  const haalEnergie = useCallback((signal: AbortSignal) => fetchEnergie(energiePeriode, signal), [energiePeriode]);
+  const energie = usePeriodiek(haalEnergie, ENERGIE_VERVERS_MS, beheerder && pad === '/energie');
   const gas = usePeriodiek(fetchGas, GAS_VERVERS_MS, beheerder && pad === '/energie');
   const klimaat = usePeriodiek(fetchKlimaat, KLIMAAT_VERVERS_MS, beheerder && pad === '/klimaat');
   const logboek = usePeriodiek(fetchLogboek, LOGBOEK_VERVERS_MS, beheerder && pad === '/logboek');
@@ -263,6 +305,8 @@ export function App() {
           nu={nu}
           overzicht={overzicht}
           energie={energie}
+          energiePeriode={energiePeriode}
+          kiesEnergiePeriode={kiesEnergiePeriode}
           gas={gas}
           klimaat={klimaat}
           logboek={logboek}

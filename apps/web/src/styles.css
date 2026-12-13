@@ -2019,3 +2019,84 @@ dd {
   font-weight: 600;
   max-width: 430px;
 }
+
+/* ---------- Energie: periodekeuze (Vandaag, Gisteren, Week, Maand, Jaar) ---------- */
+
+.seg {
+  white-space: nowrap;
+}
+
+/* Korte labels ("Gist.", "Wk", "Mnd") alleen op heel smalle schermen; aria-label houdt de volle naam. */
+.seg-kort {
+  display: none;
+}
+
+.periode-rij {
+  max-width: 100%;
+}
+
+.lege-staat {
+  padding: 12px 0;
+}
+
+.lege-staat p {
+  margin: 0 0 4px;
+}
+
+@media (max-width: 720px) {
+  /* Titel op een eigen regel, de keuze daaronder over de volle breedte. */
+  .paginakop.paginakop-energie {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  /* Past het toch niet, dan horizontaal scrollen in de rij, nooit de hele pagina. */
+  .periode-rij {
+    width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .periode-rij::-webkit-scrollbar {
+    display: none;
+  }
+
+  .paginakop-energie .periode {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(max-content, 1fr);
+    gap: 4px;
+    min-width: 100%;
+  }
+
+  .paginakop-energie .seg {
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 400px) {
+  .seg-lang {
+    display: none;
+  }
+
+  .seg-kort {
+    display: inline;
+  }
+}
+
+/* Gas-kaart: de vier knoppen verdelen de breedte, zodat ze op 360 px binnen de kaart blijven. */
+@media (max-width: 720px) {
+  .gas-kaart .periode {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .gas-kaart .seg {
+    padding: 0 4px;
+    font-size: 13px;
+  }
+}
