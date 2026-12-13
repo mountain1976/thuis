@@ -324,6 +324,37 @@ describe('HaBron', () => {
     expect(e.zonBestemming).toEqual({ aircoWoonkamerKwh: null, aircoSlaapkamerKwh: null, huisKwh: 2.5, netKwh: 1.5 });
   });
 
+  it('maakt Energie voor gisteren: 00:00–24:00 NL per uur, totalen, geen verwachting of panelen', async () => {
+    const ha = new NepHa();
+    const morgenochtend = new Date('2026-04-16T09:00:00Z'); // 11:00 NL; gisteren = 15 april
+    const e = await new HaBron({ lezer: ha }).energie(morgenochtend, 'gisteren');
+    const vraag = ha.vragen.find((v) => v.soorten.includes('change') && v.periode === 'hour')!;
+    expect(vraag.start.toISOString()).toBe('2026-04-14T22:00:00.000Z');
+    expect(vraag.eind?.toISOString()).toBe('2026-04-15T22:00:00.000Z');
+    expect(e).toMatchObject({ periode: 'gisteren', dag: '2026-04-15', heeftGegevens: true, verwachtTotaalKwh: null, panelenVandaag: [] });
+    expect(e.perUur).toHaveLength(24);
+    expect(e.perUur[12]).toMatchObject({ opgewektKwh: 3, verwachtKwh: null });
+    expect(e.vandaag).toMatchObject({ opgewektKwh: 4, teruggeleverdKwh: 1.5, vanNetKwh: 0.4 });
+    // Stroom nu blijft live.
+    expect(e.stroom).toEqual((await new HaBron({ lezer: new NepHa() }).energie(morgenochtend)).stroom);
+  });
+
+  it('rekent gisteren goed uit op de dag dat de zomertijd begon (23 uur)', async () => {
+    const ha = new NepHa();
+    await new HaBron({ lezer: ha }).energie(new Date('2026-03-30T10:00:00Z'), 'gisteren');
+    const vraag = ha.vragen.find((v) => v.soorten.includes('change') && v.periode === 'hour')!;
+    expect(vraag.start.toISOString()).toBe('2026-03-28T23:00:00.000Z');
+    expect(vraag.eind?.toISOString()).toBe('2026-03-29T22:00:00.000Z');
+  });
+
+  it('meldt heeftGegevens: false als HA voor gisteren niets heeft', async () => {
+    const ha = new NepHa();
+    const orig = ha.statistieken.bind(ha);
+    ha.statistieken = async (v) => (v.periode === 'hour' && v.soorten.includes('change') ? {} : orig(v));
+    const e = await new HaBron({ lezer: ha }).energie(new Date('2026-04-16T09:00:00Z'), 'gisteren');
+    expect(e.heeftGegevens).toBe(false);
+  });
+
   it('gebruikt de bronnen van het Energie-dashboard en uurstatistieken vanaf 00:00 NL', async () => {
     const ha = new NepHa();
     ha.energieBronnen = async () => ({

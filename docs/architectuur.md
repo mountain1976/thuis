@@ -64,7 +64,7 @@ Cloudflare Access staat vóór de hele hostname. Daarnaast controleert de API ze
 | GET | `/api/health` | open | Status, versie, uptime, of de toegangscontrole aanstaat |
 | GET | `/api/me` | Access-token + rol | E-mailadres en rol van de ingelogde gebruiker |
 | GET | `/api/overzicht` | beheerder | Overzicht: weer, kamers, stroom nu, vandaag, klimaat, zon per uur, panelen, logboek. |
-| GET | `/api/energie` | beheerder | Energie: stromen nu per airco, vandaag, per uur, waar de zon heen ging, per maand, per paneel |
+| GET | `/api/energie?periode=vandaag|gisteren` | beheerder | Energie: stromen nu (altijd live), de gekozen dag per uur en in totaal, waar de zon heen ging, per maand, per paneel (alleen vandaag). Onbekende periode: 400 |
 | GET | `/api/klimaat` | beheerder | Klimaat: airco’s (stand, doel, waarom, overrulen) en de regels van de zonnesturing |
 | GET | `/api/koppeling` | beheerder | Status van de koppeling met Home Assistant, welke entiteit waarvoor gebruikt wordt, de energiebronnen, de lampen per verdieping (`huis`) per gebied de apparaten (`ruimtes`) de zonneverwachting (`zonVerwachting`) en de Atag-entiteiten (`atag`) |
 | GET | `/api/logboek` | beheerder | Logboek van de zonnesturing (nu in het geheugen), nieuwste eerst |

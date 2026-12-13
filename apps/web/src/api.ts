@@ -8,6 +8,7 @@ import {
   type RuimteUitVerzoek,
   type Verlichting as VerlichtingData,
   type Energie,
+  type EnergiePeriode,
   type Gas,
   type GastWeergave,
   type HealthResponse,
@@ -35,7 +36,9 @@ export const fetchMe = (signal?: AbortSignal) => haal<MeResponse>('/me', signal)
 
 export const fetchOverzicht = (signal?: AbortSignal) => haal<Overzicht>('/overzicht', signal);
 
-export const fetchEnergie = (signal?: AbortSignal) => haal<Energie>('/energie', signal);
+/** Energie van vandaag (standaard) of gisteren. */
+export const fetchEnergie = (periode: EnergiePeriode = 'vandaag', signal?: AbortSignal) =>
+  haal<Energie>(periode === 'vandaag' ? '/energie' : `/energie?periode=${periode}`, signal);
 
 export const fetchKlimaat = (signal?: AbortSignal) => haal<Klimaat>('/klimaat', signal);
 

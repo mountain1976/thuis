@@ -58,6 +58,28 @@ describe('GET /api/energie', () => {
     expect(body.vandaag.opgewektKwh).toBe(14.2);
     expect(body.perUur).toHaveLength(16);
     expect(body.perMaand.maanden).toHaveLength(12);
+    expect(body.periode).toBe('vandaag');
+  });
+
+  it('geeft met ?periode=gisteren 24 uur van de vorige dag, zonder verwachting en panelen', async () => {
+    app = await lokaleApp();
+    const res = await app.inject({ method: 'GET', url: '/api/energie?periode=gisteren' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json<Energie>();
+    expect(body.periode).toBe('gisteren');
+    expect(body.perUur.map((u) => u.uur)).toEqual(Array.from({ length: 24 }, (_, i) => i));
+    expect(body.perUur.every((u) => u.verwachtKwh === null)).toBe(true);
+    expect(body.verwachtTotaalKwh).toBeNull();
+    expect(body.panelenVandaag).toEqual([]);
+    // Stroom nu blijft live, ook voor gisteren.
+    expect(body.stroom.zonW).toBe(2840);
+  });
+
+  it('weigert een onbekende periode met 400 en een Nederlandse melding', async () => {
+    app = await lokaleApp();
+    const res = await app.inject({ method: 'GET', url: '/api/energie?periode=morgen' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json<{ message: string }>().message).toMatch(/vandaag of gisteren/);
   });
 });
 

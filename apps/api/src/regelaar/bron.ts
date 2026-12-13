@@ -27,8 +27,8 @@ export function metRegelaar(bron: GegevensBron, regelaar: SchaduwRegelaar): Gege
         zonnesturing: { status: 'schaduw', tekst: 'Zonnesturing in schaduwmodus' },
       };
     },
-    async energie(nu) {
-      const e = await bron.energie(nu);
+    async energie(nu, periode) {
+      const e = await bron.energie(nu, periode);
       const { overweging } = regelaar.samenvatting();
       return { ...e, zonnesturing: overweging ? `schaduwmodus · ${overweging}` : 'schaduwmodus' };
     },

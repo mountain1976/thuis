@@ -5,6 +5,7 @@ import {
   voorbeeldGas,
   voorbeeldOverzicht,
   type Energie,
+  type EnergiePeriode,
   type Klimaat,
   type LogRegel,
   type Verlichting,
@@ -18,7 +19,7 @@ import {
  */
 export interface GegevensBron {
   overzicht(nu: Date): Promise<Overzicht>;
-  energie(nu: Date): Promise<Energie>;
+  energie(nu: Date, periode?: EnergiePeriode): Promise<Energie>;
   klimaat(nu: Date): Promise<Klimaat>;
   /** Logboek, nieuwste eerst. */
   logboek(nu: Date): Promise<LogRegel[]>;
@@ -30,7 +31,7 @@ export interface GegevensBron {
 
 export const voorbeeldBron: GegevensBron = {
   overzicht: async (nu) => voorbeeldOverzicht(nu),
-  energie: async (nu) => voorbeeldEnergie(nu),
+  energie: async (nu, periode) => voorbeeldEnergie(nu, periode),
   klimaat: async (nu) => voorbeeldKlimaat(nu),
   logboek: async (nu) => voorbeeldOverzicht(nu).logboek,
   verlichting: async (nu) => voorbeeldVerlichting(nu),

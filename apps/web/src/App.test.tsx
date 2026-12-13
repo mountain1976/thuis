@@ -16,6 +16,7 @@ function stubApi(me: MeResponse | number) {
     if (url === '/api/me') return typeof me === 'number' ? new Response('', { status: me }) : Response.json(me);
     if (url === '/api/overzicht') return Response.json(voorbeeldOverzicht(new Date()));
     if (url === '/api/energie') return Response.json(voorbeeldEnergie(new Date()));
+    if (url === '/api/energie?periode=gisteren') return Response.json(voorbeeldEnergie(new Date(), 'gisteren'));
     if (url === '/api/beheer') return Response.json({ gebruikers: [], beveiliging: [], koppelingen: [] });
     if (url === '/api/gas') return Response.json(voorbeeldGas(new Date()));
     if (url === '/api/gast')
@@ -72,6 +73,27 @@ describe('App', () => {
     fireEvent.click(within(menu).getByRole('link', { name: 'Energie' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Energie' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'Waar gaat je stroom nu heen' })).toBeTruthy();
+  });
+
+  it('zet de periode van Energie in de URL; herladen en de terug-knop werken', async () => {
+    const fetchMock = stubApi({ email: 'beheerder@example.com', rol: 'beheerder', accessCheck: true });
+    window.history.replaceState(null, '', '/energie?periode=gisteren');
+    const { unmount } = render(<App />);
+    // Herladen met ?periode=gisteren: meteen gisteren.
+    expect(await screen.findByRole('heading', { name: 'Gisteren' })).toBeTruthy();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/energie?periode=gisteren');
+    const periode = () => within(screen.getByRole('group', { name: 'Periode' }));
+    fireEvent.click(periode().getByRole('button', { name: 'Vandaag' }));
+    expect(window.location.search).toBe('');
+    expect(await screen.findByRole('heading', { name: 'Vandaag' })).toBeTruthy();
+    fireEvent.click(periode().getByRole('button', { name: 'Gisteren' }));
+    expect(window.location.pathname + window.location.search).toBe('/energie?periode=gisteren');
+    expect(await screen.findByRole('heading', { name: 'Gisteren' })).toBeTruthy();
+    // Terug-knop: weer vandaag.
+    window.history.back();
+    await new Promise((r) => window.addEventListener('popstate', r, { once: true }));
+    expect(await screen.findByRole('heading', { name: 'Vandaag' })).toBeTruthy();
+    unmount();
   });
 
   it('toont een gast alleen de kijkweergave, zonder menu of systeemstatus', async () => {
