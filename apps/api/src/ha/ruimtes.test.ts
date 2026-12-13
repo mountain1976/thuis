@@ -30,6 +30,8 @@ const REG: HaRegisters = {
     { entity_id: 'light.nachtlamp', area_id: 'slaapkamer' },
     { entity_id: 'scene.woonkamer_avond', area_id: 'woonkamer' },
     { entity_id: 'switch.pomp', area_id: 'garage' },
+    { entity_id: 'light.woonkamer_woonkamer', area_id: 'woonkamer' },
+    { entity_id: 'light.woonkamer_groep', area_id: 'woonkamer' },
   ],
 };
 
@@ -41,12 +43,22 @@ const STATES = [
   st('light.nachtlamp', 'unavailable', { friendly_name: 'Nachtlamp' }),
   st('scene.woonkamer_avond', '2026-12-07T20:00:00Z', { friendly_name: 'Avond' }),
   st('switch.pomp', 'off', { friendly_name: 'Pomp' }),
+  // Hue-ruimte en HA-lichtgroep: geen losse lampen.
+  st('light.woonkamer_woonkamer', 'on', { friendly_name: 'Woonkamer', is_hue_group: true, hue_type: 'room' }),
+  st('light.woonkamer_groep', 'on', { friendly_name: 'Groep', entity_id: ['light.bank'] }),
   st('light.los', 'off', { friendly_name: 'Losse lamp' }),
   st('sensor.temperatuur', '20'),
 ];
 
 describe('apparaten per gebied', () => {
   const ruimtes = apparatenPerGebied(STATES, REG, CONFIG);
+
+  it('laat Hue-ruimtes en lichtgroepen weg (anders telt de hele ruimte als extra lamp)', () => {
+    const ids = ruimtes.flatMap((r) => r.apparaten).map((a) => a.id);
+    expect(ids).not.toContain('light.woonkamer_woonkamer');
+    expect(ids).not.toContain('light.woonkamer_groep');
+    expect(ids).toContain('light.bank');
+  });
 
   it('toont geen scènes meer (de app bedient alleen aan/uit)', () => {
     expect(ruimtes.flatMap((r) => r.apparaten).some((a) => a.id.startsWith('scene.'))).toBe(false);
