@@ -164,6 +164,13 @@ Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent 
 - **Lange douche (schatting):** alleen bij een meter die per paar minuten bijwerkt, en alleen met de cv-geschiedenis van de Atag. De regel: minstens 10 minuten aaneen meer dan 0,6 m³/u gas, terwijl de cv de kamer niet verwarmt (`hvac_action` ≠ heating). Het scherm noemt het altijd "schatting" en "waarschijnlijk tapwater", met uitleg; nooit als feit. Werkt de meter per uur, dan zegt het scherm waarom er geen schatting is en toont het alleen de gaspieken per uur.
 - **Gasten** krijgen 403 op `/api/gas`: douchetijden verraden aanwezigheid.
 
+## Verlopen Access-sessie
+
+- Alle API-aanroepen gaan via `apiFetch` (`apps/web/src/sessie.ts`) met `redirect: 'manual'` en zonder cache. Een doorverwijzing (`opaqueredirect` of 3xx), een antwoord van `*.cloudflareaccess.com` of `/cdn-cgi/access/`, of een 401 betekent: de Access-sessie is verlopen. Dan laadt de app de pagina één keer opnieuw, zodat Access inlogt (Instant Auth via Google). Dat gebeurt hooguit één keer per minuut; het moment staat in `sessionStorage`. Zonder opslag herlaadt de app niet, om een lus te voorkomen.
+- Komt de app terug (tabblad weer zichtbaar, telefoon weer online), dan eerst een lichte controle op `/api/health`, met dezelfde herlaad bij een verlopen sessie. Daarna ververst het zichtbare scherm direct.
+- Meldingen: "Je sessie is verlopen, we loggen je opnieuw in" (blauw-grijze info-label, geen fout) of "Server niet bereikbaar" (netwerk of tunnel). Bij een storing blijven de laatst bekende gegevens staan met "je ziet de gegevens van 21:04".
+- De service worker bewaart alleen de app-schil (js, css, iconen, lettertypen). Pagina's gaan netwerk-eerst, zodat een verlopen sessie nooit gemaskeerd wordt door een oude pagina; alleen zonder netwerk komt de laatste pagina uit de cache. Doorverwijzingen worden nooit bewaard. `/api/` en `/cdn-cgi/` komen nooit uit de cache.
+
 ## Bouwvolgorde
 
 1. Skelet (monorepo, health-check, CI).

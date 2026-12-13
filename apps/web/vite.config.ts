@@ -28,12 +28,27 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Alleen de app-schil cachen. API-antwoorden en de Cloudflare Access-
-        // paden (/cdn-cgi/) gaan altijd over het netwerk, zodat een verlopen
-        // Access-sessie netjes naar de login doorverwijst.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//],
+        // Alleen de app-schil (js, css, iconen, lettertypen) uit de cache. index.html zit er
+        // bewust niet in en er is geen navigateFallback: een pagina-aanvraag gaat altijd eerst
+        // naar het netwerk, zodat Cloudflare Access bij een verlopen sessie naar de login kan
+        // doorverwijzen. Alleen als het netwerk echt weg is, komt de laatst bewaarde pagina uit
+        // de cache (offline). Doorverwijzingen worden nooit bewaard (alleen status 200).
+        // /api/ en /cdn-cgi/ komen nooit uit de cache.
+        globPatterns: ['**/*.{js,css,svg,png,webmanifest,woff2}'],
+        navigateFallback: null,
+        runtimeCaching: [
+          {
+            urlPattern: ({ request, url }) =>
+              request.mode === 'navigate' && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/cdn-cgi/'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'paginas',
+              networkTimeoutSeconds: 10,
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 5 },
+            },
+          },
+        ],
         cleanupOutdatedCaches: true,
       },
     }),

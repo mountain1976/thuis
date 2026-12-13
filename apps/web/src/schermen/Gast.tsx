@@ -1,6 +1,7 @@
 import type { GastWeergave } from '@thuis/shared';
 import { formatDagLang, formatGraden, formatKw, formatKwh } from '../format';
 import type { Laadstatus } from '../usePeriodiek';
+import { Foutmelding } from '../onderdelen/Foutmelding';
 
 /**
  * Gastweergave volgens docs/design/schermen/App-Gast.dc.html: alleen kijken.
@@ -29,11 +30,7 @@ export function Gast({ status }: { status: Laadstatus<GastWeergave> }) {
         </p>
       </div>
 
-      {status.kind === 'fout' && (
-        <p className="label label-fout" role="alert">
-          <span className="bol" aria-hidden="true" /> {status.message}
-        </p>
-      )}
+      <Foutmelding status={status} wat="Gegevens" />
       {status.kind === 'laden' && <p className="zacht">Laden…</p>}
 
       {data && (

@@ -3,6 +3,7 @@ import type { Beheer as BeheerData, StatusRegel } from '@thuis/shared';
 import { Terug } from '../onderdelen/Iconen';
 import { Systeemstatus } from '../Systeemstatus';
 import type { Laadstatus } from '../usePeriodiek';
+import { Foutmelding } from '../onderdelen/Foutmelding';
 
 /**
  * Beheer volgens docs/design/schermen/App-Beheer.dc.html: gebruikers, beveiliging,
@@ -39,11 +40,7 @@ export function Beheer({ status, ga }: { status: Laadstatus<BeheerData>; ga: (pa
         <h1>Beheer</h1>
       </header>
 
-      {status.kind === 'fout' && (
-        <p className="label label-fout" role="alert">
-          <span className="bol" aria-hidden="true" /> Beheer ophalen mislukt: {status.message}
-        </p>
-      )}
+      <Foutmelding status={status} wat="Beheer" />
       {status.kind === 'laden' && <p className="zacht">Beheer ophalen…</p>}
 
       <div className="raster-2 klimaat-raster">
