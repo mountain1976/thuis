@@ -108,12 +108,16 @@ Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent 
 
 ## Bedienen (lampen, stekkers: alleen aan/uit)
 
-- **Alleen beheerders.** Gasten krijgen 403 op `POST /api/bediening`, `POST /api/bediening/ruimte-uit` en `GET /api/auditlog` (controle in de API).
+- **Alleen beheerders.** Gasten krijgen 403 op `POST /api/bediening`, `POST /api/bediening/ruimte-uit`, `POST /api/bediening/verdieping` en `GET /api/auditlog` (controle in de API).
 - **De browser stuurt alleen (apparaat, actie).** Acties: aan en uit; verder niets (geen helderheid, kleurtemperatuur of scènes). De API kiest de service zelf.
 - **Schakelaar per apparaat:** groot aanraakvlak (≥ 44 px), reageert op een tik. De schakelaar springt meteen om (optimistisch) en wacht dan op de echte stand uit HA; mislukt het, dan springt hij terug met een melding ("Lamp … reageert niet" of "Niet gelukt: Server niet bereikbaar").
 - **Whitelist in code** (`apps/api/src/bediening/whitelist.ts`): `light.turn_on`, `light.turn_off`, `switch.turn_on`, `switch.turn_off` en `climate.set_temperature` (alleen de Atag). Niets anders. De leesclient (`ha/client.ts`) blijft alleen-lezen; schakelen zit in `bediening/schakelclient.ts`.
 - **Opt-in per apparaat** in `apps/api/huis.json` onder `bediening`: standaard lampen ja, stekkers en schakelaars nee. Per entity-id `{"bedienbaar": true/false}`. Wat niet bedienbaar is, weigert de API (403), ook bij "alles uit".
 - **"Alles uit" per ruimte** vraagt eerst om bevestiging en zet alleen bedienbare apparaten uit die aan staan.
+- **Snelknoppen per verdieping** (Beneden, Boven, Zolder) staan in een vaste balk onderaan Verlichting, op de telefoon boven de tabbalk. Er komt geen bevestigingsvraag: één tik voert direct uit, met een optimistische stand en daarna de echte stand. Mislukt het, dan gaat de stand terug met een melding.
+  - **Knoppen:** staat er iets aan, dan "Alles uit"; staat alles uit, dan "Alles aan"; gemengd toont allebei.
+  - **Wat meetelt:** alleen bedienbare apparaten; niet-beschikbare worden overgeslagen. Een verdieping zonder bedienbare apparaten krijgt geen knop.
+  - **API:** de browser stuurt alleen `{ verdieping, actie }`; de API kiest de apparaten zelf. Per domein (`light`, `switch`) gaat er één HA-aanroep met de lijst entity-id's. In het auditlog staat per apparaat "verdieping Beneden: alles uit".
 - **Echte stand:** na een actie leest de API de stand opnieuw uit HA (tot ±4 s). Verandert er niets, dan meldt de app "Lamp … reageert niet".
 - **Auditlog** in SQLite (`DATA_DIR`, volume `thuis-data`): wie, wanneer, welk apparaat, actie, oude en nieuwe stand, gelukt.
 - **Rate limit:** 20 acties per minuut per gebruiker.

@@ -6,7 +6,7 @@ import { openOpslag } from '../opslag.js';
 import { Auditlog } from './audit.js';
 import { Bediening } from './bediening.js';
 import type { Schakelaar } from './schakelclient.js';
-import { cvServiceVoor, serviceVoor, TOEGESTANE_SERVICES, type ServiceAanroep } from './whitelist.js';
+import { cvServiceVoor, groepServicesVoor, serviceVoor, TOEGESTANE_SERVICES, type GroepAanroep, type ServiceAanroep } from './whitelist.js';
 import { auditRoutes, bedieningRoutes } from '../routes/bediening.js';
 
 const CONFIG = leesHuisConfig(
@@ -38,6 +38,7 @@ function nepHa(dood: string[] = []) {
     ].map((s) => [s.entity_id, s as HaState]),
   );
   const aanroepen: ServiceAanroep[] = [];
+  const groepen: GroepAanroep[] = [];
   const lezer = { states: async () => [...states.values()], registers: async () => REG } as unknown as HaLezer;
   const schakelaar: Schakelaar = {
     async schakel(a) {
@@ -51,8 +52,15 @@ function nepHa(dood: string[] = []) {
         if (a.data.color_temp_kelvin) s.attributes.color_temp_kelvin = a.data.color_temp_kelvin;
       }
     },
+    async schakelGroep(g) {
+      groepen.push(g);
+      for (const id of g.entityIds) {
+        if (dood.includes(id)) continue;
+        states.get(id)!.state = g.service.endsWith('turn_off') ? 'off' : 'on';
+      }
+    },
   };
-  return { lezer, schakelaar, aanroepen, states };
+  return { lezer, schakelaar, aanroepen, groepen, states };
 }
 
 function maak(opties: { dood?: string[]; uit?: boolean; maxPerMinuut?: number } = {}) {
@@ -152,6 +160,73 @@ describe('Bediening', () => {
   });
 });
 
+describe('snelknop per verdieping', () => {
+  it('groepeert per domein tot één aanroep en weigert wat niet op de whitelist staat', () => {
+    expect(groepServicesVoor(['light.a', 'light.b', 'switch.c'], 'uit')).toEqual([
+      { service: 'light.turn_off', entityIds: ['light.a', 'light.b'] },
+      { service: 'switch.turn_off', entityIds: ['switch.c'] },
+    ]);
+    expect(groepServicesVoor(['light.a', 'lock.voordeur'], 'aan')).toHaveProperty('fout');
+    expect(groepServicesVoor(['scene.avond'], 'aan')).toHaveProperty('fout');
+  });
+
+  it('"alles uit": alleen bedienbare apparaten, niet-beschikbare overgeslagen, gebundeld, met auditlog', async () => {
+    const { bediening, groepen, aanroepen, states, audit } = maak();
+    const u = await bediening.verdieping('arjan@example.com', { verdieping: 'beneden', actie: 'uit' });
+    expect(u).toMatchObject({ gelukt: true, melding: null });
+    expect(groepen).toEqual([
+      { service: 'light.turn_off', entityIds: ['light.bank'] },
+      { service: 'switch.turn_off', entityIds: ['switch.tv'] },
+    ]);
+    expect(aanroepen).toEqual([]);
+    // Niet opt-in: blijven aan. Niet beschikbaar: niet aangeraakt.
+    expect(states.get('light.kast')!.state).toBe('on');
+    expect(states.get('switch.pomp')!.state).toBe('on');
+    expect(states.get('light.weg')!.state).toBe('unavailable');
+    expect(u.apparaten.map((a) => [a.id, a.stand])).toEqual(
+      expect.arrayContaining([
+        ['light.bank', 'uit'],
+        ['switch.tv', 'uit'],
+      ]),
+    );
+    expect(audit.lijst().map((r) => [r.wie, r.apparaat, r.actie, r.gelukt])).toEqual(
+      expect.arrayContaining([
+        ['arjan@example.com', 'light.bank', 'verdieping Beneden: alles uit', true],
+        ['arjan@example.com', 'switch.tv', 'verdieping Beneden: alles uit', true],
+      ]),
+    );
+  });
+
+  it('"alles aan" schakelt alleen wat uit staat; staat alles al goed dan geen aanroep', async () => {
+    const { bediening, groepen, states } = maak();
+    states.get('light.bank')!.state = 'off';
+    await bediening.verdieping('a', { verdieping: 'beneden', actie: 'aan' });
+    expect(groepen).toEqual([{ service: 'light.turn_on', entityIds: ['light.bank'] }]);
+    const u = await bediening.verdieping('a', { verdieping: 'beneden', actie: 'aan' });
+    expect(u.gelukt).toBe(true);
+    expect(groepen).toHaveLength(1);
+  });
+
+  it('meldt welke lamp niet reageert en geeft de echte stand terug', async () => {
+    const { bediening, audit } = maak({ dood: ['light.bank'] });
+    const u = await bediening.verdieping('a', { verdieping: 'beneden', actie: 'uit' });
+    expect(u.gelukt).toBe(false);
+    expect(u.melding).toMatch(/^Reageert niet: .*bank/i);
+    expect(u.apparaten.find((a) => a.id === 'light.bank')!.stand).toBe('aan');
+    expect(audit.lijst().find((r) => r.apparaat === 'light.bank')).toMatchObject({ gelukt: false });
+  });
+
+  it('verdieping zonder bedienbare apparaten: 404; noodstop en rate limit gelden', async () => {
+    await expect(maak().bediening.verdieping('a', { verdieping: 'boven', actie: 'uit' })).rejects.toMatchObject({ status: 404 });
+    const stop = maak({ uit: true });
+    await expect(stop.bediening.verdieping('a', { verdieping: 'beneden', actie: 'uit' })).rejects.toMatchObject({ status: 503 });
+    expect(stop.groepen).toEqual([]);
+    const druk = maak({ maxPerMinuut: 1 });
+    await druk.bediening.verdieping('a', { verdieping: 'beneden', actie: 'uit' });
+    await expect(druk.bediening.verdieping('a', { verdieping: 'beneden', actie: 'aan' })).rejects.toMatchObject({ status: 429 });
+  });
+});
+
 describe('routes', () => {
   async function app(rol: 'beheerder' | 'gast') {
     const m = maak();
@@ -171,7 +246,8 @@ describe('routes', () => {
     const r1 = await a.inject({ method: 'POST', url: '/bediening', payload: { apparaat: 'light.bank', actie: 'uit' } });
     const r2 = await a.inject({ method: 'POST', url: '/bediening/ruimte-uit', payload: { gebied: 'woonkamer', bevestigd: true } });
     const r3 = await a.inject({ method: 'GET', url: '/auditlog' });
-    expect([r1.statusCode, r2.statusCode, r3.statusCode]).toEqual([403, 403, 403]);
+    const r4 = await a.inject({ method: 'POST', url: '/bediening/verdieping', payload: { verdieping: 'beneden', actie: 'uit' } });
+    expect([r1.statusCode, r2.statusCode, r3.statusCode, r4.statusCode]).toEqual([403, 403, 403, 403]);
     expect(aanroepen).toEqual([]);
     await a.close();
   });
@@ -187,6 +263,21 @@ describe('routes', () => {
       expect((await a.inject({ method: 'POST', url: '/bediening', payload: { apparaat: 'light.bank', actie, waarde: 40 } })).statusCode).toBe(400);
     }
     expect((await a.inject({ method: 'GET', url: '/auditlog' })).json()).toHaveLength(1);
+    await a.close();
+  });
+
+  it('snelknop: alleen { verdieping, actie }; apparaten uit de browser worden genegeerd', async () => {
+    const { a, groepen } = await app('beheerder');
+    const r = await a.inject({
+      method: 'POST',
+      url: '/bediening/verdieping',
+      payload: { verdieping: 'beneden', actie: 'uit', apparaten: ['switch.pomp', 'lock.voordeur'] },
+    });
+    expect(r.statusCode).toBe(200);
+    expect(groepen.flatMap((g) => g.entityIds).sort()).toEqual(['light.bank', 'switch.tv']);
+    for (const payload of [{ verdieping: 'kelder', actie: 'uit' }, { verdieping: 'beneden', actie: 'dimmen' }, {}]) {
+      expect((await a.inject({ method: 'POST', url: '/bediening/verdieping', payload })).statusCode).toBe(400);
+    }
     await a.close();
   });
 });
@@ -223,6 +314,9 @@ describe('cv instellen (Atag ONE)', () => {
         async schakel(a) {
           aanroepen.push(a);
           if (!opties.dood) setpoint = a.data.temperature!;
+        },
+        async schakelGroep() {
+          throw new Error('niet gebruikt');
         },
       },
       audit,

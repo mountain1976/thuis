@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { BEDIEN_ACTIES, RECHTEN, type ApiError, type BedienActie, type BedienUitkomst } from '@thuis/shared';
+import { BEDIEN_ACTIES, RECHTEN, VERDIEPINGEN, type Verdieping, type ApiError, type BedienActie, type BedienUitkomst } from '@thuis/shared';
 import type { AuditRegel } from '../bediening/audit.js';
 import { BedienFout, type Bediening } from '../bediening/bediening.js';
 
@@ -63,6 +63,18 @@ export const bedieningRoutes: FastifyPluginAsync<{ bediening: Bediening | null }
       () => opts.bediening!.ruimteUit(wie(request), { gebied: body.gebied as string, bevestigd: body.bevestigd === true }),
       (u: BedienUitkomst) => u.apparaten.length > 0,
     );
+  });
+
+  // Snelknop per verdieping: alleen { verdieping, actie }; de API kiest zelf de apparaten.
+  app.post('/bediening/verdieping', async (request, reply) => {
+    if (!magBedienen(request, reply)) return;
+    if (!opts.bediening) return reply.code(503).send({ error: 'Bedienen', message: 'Bedienen kan alleen met Home Assistant gekoppeld.' });
+    const body = (request.body ?? {}) as { verdieping?: unknown; actie?: unknown };
+    if (!VERDIEPINGEN.includes(body.verdieping as Verdieping) || !ACTIES.includes(body.actie as BedienActie)) {
+      return reply.code(400).send({ error: 'Bedienen', message: 'Stuur een verdieping (beneden, boven of zolder) en een actie (aan of uit).' });
+    }
+    const verzoek = { verdieping: body.verdieping as Verdieping, actie: body.actie as BedienActie };
+    return antwoord(reply, () => opts.bediening!.verdieping(wie(request), verzoek), (u: BedienUitkomst) => u.apparaten.length > 0);
   });
 
   // Setpoint van de Atag ONE: alleen { doelC, bevestigd }; de API kiest de entiteit zelf.

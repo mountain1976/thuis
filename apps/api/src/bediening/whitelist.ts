@@ -40,6 +40,28 @@ export function serviceVoor(entityId: string, actie: BedienActie): ServiceAanroe
   return isToegestaan(service) ? { service, entityId, data: {} } : { fout: 'Deze actie is niet toegestaan.' };
 }
 
+/** Eén HA-aanroep voor meerdere apparaten van hetzelfde domein (bijv. alle lampen van een verdieping). */
+export interface GroepAanroep {
+  service: ToegestaneService;
+  entityIds: string[];
+}
+
+/**
+ * Aan/uit voor een lijst apparaten: per domein (light, switch) één aanroep met de hele lijst,
+ * want HA kan light.turn_off niet op een switch doen. Geen geldige apparaten: lege lijst.
+ */
+export function groepServicesVoor(entityIds: string[], actie: BedienActie): GroepAanroep[] | { fout: string } {
+  const perDomein = new Map<string, string[]>();
+  for (const id of entityIds) {
+    const a = serviceVoor(id, actie);
+    if ('fout' in a) return { fout: `${id}: ${a.fout}` };
+    const lijst = perDomein.get(a.service) ?? [];
+    lijst.push(id);
+    perDomein.set(a.service, lijst);
+  }
+  return [...perDomein].map(([service, ids]) => ({ service: service as ToegestaneService, entityIds: ids }));
+}
+
 /** Harde grenzen voor de cv-thermostaat (Atag ONE). */
 export const CV_GRENZEN = CV_INSTELLEN;
 

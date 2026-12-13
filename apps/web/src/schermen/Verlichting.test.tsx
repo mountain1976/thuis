@@ -116,3 +116,72 @@ describe('Verlichting', () => {
     expect(within(woonkamer).getByRole('switch', { name: 'Lamp bank' }).getAttribute('aria-checked')).toBe('false');
   });
 });
+
+describe('Snelknoppen per verdieping', () => {
+  const balk = () => screen.getByRole('region', { name: 'Snelknoppen per verdieping' });
+  const knoppen = (v: string) =>
+    within(within(balk()).getByRole('group', { name: v }))
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+
+  it('toont per verdieping "Alles uit", "Alles aan" of allebei; niet-beschikbare lampen tellen niet mee', () => {
+    render(<Verlichting status={{ kind: 'ok', data: metBedienen() }} />);
+    // Beneden: Lamp bank aan, Eettafel en Keuken uit (de tv-stekker is niet bedienbaar) → gemengd.
+    expect(knoppen('Beneden')).toEqual(['Alles aan', 'Alles uit']);
+    // Boven: Plafond uit, Leeslamp niet beschikbaar → alleen "Alles aan".
+    expect(knoppen('Boven')).toEqual(['Alles aan']);
+    expect(knoppen('Zolder')).toEqual(['Alles aan']);
+  });
+
+  it('verbergt een verdieping zonder bedienbare lampen, en de hele balk als bedienen niet kan', () => {
+    const data = metBedienen();
+    data.ruimtes = data.ruimtes.map((r) => (r.verdieping === 'zolder' ? { ...r, apparaten: r.apparaten.map((a) => ({ ...a, bedienbaar: false })) } : r));
+    render(<Verlichting status={{ kind: 'ok', data }} />);
+    expect(within(balk()).queryByRole('group', { name: 'Zolder' })).toBeNull();
+    cleanup();
+    render(<Verlichting status={{ kind: 'ok', data: { ...data, bedienen: 'uit' } }} />);
+    expect(screen.queryByRole('region', { name: 'Snelknoppen per verdieping' })).toBeNull();
+  });
+
+  it('één tik: geen bevestiging, alleen verdieping en actie naar de server, meteen zichtbaar', async () => {
+    const data = metBedienen();
+    const { fetch, antwoord } = uitgesteldeFetch();
+    vi.stubGlobal('fetch', fetch);
+    render(<Verlichting status={{ kind: 'ok', data }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Beneden: alles uit' }));
+    expect((fetch.mock.calls[0] as unknown as [string])[0]).toMatch('/bediening/verdieping');
+    expect(body(fetch)).toEqual({ verdieping: 'beneden', actie: 'uit' });
+    // Optimistisch: de lamp staat meteen uit, knoppen van Beneden even niet te gebruiken.
+    expect(screen.getByRole('switch', { name: 'Lamp bank' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Beneden: alles aan' }).hasAttribute('disabled')).toBe(true);
+    const beneden = data.ruimtes.filter((r) => r.verdieping === 'beneden').flatMap((r) => r.apparaten);
+    await act(async () =>
+      antwoord({ gelukt: true, apparaten: beneden.filter((a) => a.bedienbaar).map((a) => ({ ...a, stand: 'uit' as const })), melding: null }),
+    );
+    expect(screen.getByRole('switch', { name: 'Lamp bank' }).getAttribute('aria-checked')).toBe('false');
+    // Alles uit → alleen nog "Alles aan".
+    expect(knoppen('Beneden')).toEqual(['Alles aan']);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('zet terug met een duidelijke melding als het mislukt', async () => {
+    const data = metBedienen();
+    const plafond = data.ruimtes.find((r) => r.naam === 'Slaapkamer')!.apparaten.find((a) => a.naam === 'Plafond')!;
+    const { fetch, antwoord } = uitgesteldeFetch();
+    vi.stubGlobal('fetch', fetch);
+    render(<Verlichting status={{ kind: 'ok', data }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Boven: alles aan' }));
+    expect(screen.getByRole('switch', { name: 'Plafond' }).getAttribute('aria-checked')).toBe('true');
+    await act(async () => antwoord({ gelukt: false, apparaten: [plafond], melding: 'Reageert niet: Plafond' }, 502));
+    expect(screen.getByRole('switch', { name: 'Plafond' }).getAttribute('aria-checked')).toBe('false');
+    expect(within(balk()).getByRole('alert').textContent).toMatch(/Boven: Reageert niet: Plafond/);
+  });
+
+  it('zet terug als de server niet bereikbaar is', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
+    render(<Verlichting status={{ kind: 'ok', data: metBedienen() }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zolder: alles aan' }));
+    await waitFor(() => expect(within(balk()).getByRole('alert').textContent).toMatch(/Zolder: Niet gelukt/));
+    expect(screen.getByRole('switch', { name: 'Zolder' }).getAttribute('aria-checked')).toBe('false');
+  });
+});
