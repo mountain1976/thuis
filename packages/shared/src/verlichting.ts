@@ -6,13 +6,12 @@
 import type { DataBron } from './overzicht.js';
 import type { Verdieping } from './huis.js';
 
-export type ApparaatSoort = 'lamp' | 'stekker' | 'schakelaar' | 'scene' | 'overig';
+export type ApparaatSoort = 'lamp' | 'stekker' | 'schakelaar' | 'overig';
 
 export const SOORT_LABEL: Record<ApparaatSoort, string> = {
   lamp: 'Lamp',
   stekker: 'Slimme stekker',
   schakelaar: 'Schakelaar',
-  scene: 'Scène',
   overig: 'Apparaat',
 };
 
@@ -23,20 +22,13 @@ export interface Apparaat {
   id: string;
   naam: string;
   soort: ApparaatSoort;
-  /** Scènes hebben geen aan/uit: altijd null. */
-  stand: ApparaatStand | null;
-  /** Helderheid 0–100 % (alleen lampen die aan zijn en dimbaar). */
+  stand: ApparaatStand;
+  /** Helderheid 0–100 % (alleen weergave; lampen die aan zijn en dimbaar). */
   helderheidProcent: number | null;
-  /** Kleurtemperatuur in kelvin (als de lamp dat meldt en aan is). */
-  kleurtemperatuurK: number | null;
   /** Stroomverbruik nu (W), van de vermogenssensor van hetzelfde apparaat (stekkers). */
   vermogenW: number | null;
-  /** Mag vanuit de app bediend worden (opt-in in huis.json; standaard alleen lampen en scènes). */
+  /** Mag vanuit de app bediend worden (opt-in in huis.json; standaard alleen lampen). */
   bedienbaar: boolean;
-  /** Lamp met helderheid. */
-  dimbaar: boolean;
-  /** Kleurtemperatuur instelbaar tussen [min, max] kelvin; null = niet. */
-  kleurtemperatuurBereikK: [number, number] | null;
 }
 
 export interface Ruimte {
@@ -61,13 +53,13 @@ export interface Verlichting {
  * Wat de browser mag sturen: alleen een apparaat en een actie. De API kiest zelf de
  * HA-service, controleert de whitelist en de opt-in.
  */
-export type BedienActie = 'aan' | 'uit' | 'helderheid' | 'kleurtemperatuur' | 'activeer';
+export type BedienActie = 'aan' | 'uit';
+
+export const BEDIEN_ACTIES: readonly BedienActie[] = ['aan', 'uit'];
 
 export interface BedienVerzoek {
   apparaat: string;
   actie: BedienActie;
-  /** Helderheid 1–100 (%) of kleurtemperatuur (K). */
-  waarde?: number;
 }
 
 export interface RuimteUitVerzoek {
@@ -85,4 +77,4 @@ export interface BedienUitkomst {
 }
 
 /** Volgorde van de soorten op een kaart. */
-export const SOORT_VOLGORDE: ApparaatSoort[] = ['lamp', 'stekker', 'schakelaar', 'overig', 'scene'];
+export const SOORT_VOLGORDE: ApparaatSoort[] = ['lamp', 'stekker', 'schakelaar', 'overig'];

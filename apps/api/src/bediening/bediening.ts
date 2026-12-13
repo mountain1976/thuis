@@ -44,36 +44,22 @@ export interface BedieningOpties {
   slaap?: (ms: number) => Promise<void>;
 }
 
-/** Korte beschrijving van de stand voor het auditlog, bijv. "aan 60% 2700 K". */
+/** Korte beschrijving van de stand voor het auditlog, bijv. "aan 60%". */
 export function standTekst(a: Apparaat | undefined): string {
   if (!a) return 'onbekend';
-  if (a.soort === 'scene') return 'scène';
-  const delen = [a.stand ?? 'onbekend'];
+  const delen: string[] = [a.stand];
   if (a.helderheidProcent !== null) delen.push(`${a.helderheidProcent}%`);
-  if (a.kleurtemperatuurK !== null) delen.push(`${a.kleurtemperatuurK} K`);
   return delen.join(' ');
 }
 
-function bereikt(a: Apparaat | undefined, actie: BedienActie, waarde: number | undefined): boolean {
-  if (!a) return false;
-  switch (actie) {
-    case 'activeer':
-      return true;
-    case 'aan':
-      return a.stand === 'aan';
-    case 'uit':
-      return a.stand === 'uit';
-    case 'helderheid':
-      return a.stand === 'aan' && (a.helderheidProcent === null || Math.abs(a.helderheidProcent - (waarde ?? 0)) <= 3);
-    case 'kleurtemperatuur':
-      return a.stand === 'aan' && (a.kleurtemperatuurK === null || Math.abs(a.kleurtemperatuurK - (waarde ?? 0)) <= 150);
-  }
+function bereikt(a: Apparaat | undefined, actie: BedienActie): boolean {
+  return a?.stand === actie;
 }
 
-const SOORT_NAAM: Record<string, string> = { lamp: 'Lamp', stekker: 'Stekker', schakelaar: 'Schakelaar', scene: 'Scène' };
+const SOORT_NAAM: Record<string, string> = { lamp: 'Lamp', stekker: 'Stekker', schakelaar: 'Schakelaar' };
 
 /**
- * Bedienen van lampen, stekkers, schakelaars en scènes, alleen voor beheerders.
+ * Aan/uit van lampen, stekkers en schakelaars, alleen voor beheerders.
  * Controleert: noodstop, rate limit, opt-in (huis.json) en de whitelist van services.
  * Na een actie leest hij de echte stand terug uit HA en schrijft alles in het auditlog.
  */
@@ -93,19 +79,19 @@ export class Bediening {
     if (!a) throw new BedienFout(404, 'Onbekend apparaat.');
     if (!a.bedienbaar) throw new BedienFout(403, `${a.naam} staat niet op bedienbaar (huis.json).`);
     if (a.stand === 'niet beschikbaar') throw new BedienFout(409, `${a.naam} is niet beschikbaar.`);
-    const aanroep = serviceVoor(a.id, v.actie, v.waarde, a.kleurtemperatuurBereikK);
+    const aanroep = serviceVoor(a.id, v.actie);
     if ('fout' in aanroep) throw new BedienFout(400, aanroep.fout);
 
-    const actie = v.waarde === undefined ? v.actie : `${v.actie} ${v.waarde}`;
+    const actie = v.actie;
     let fout: string | null = null;
     try {
       await this.o.schakelaar.schakel(aanroep);
     } catch (err) {
       fout = (err as Error).message;
     }
-    const na = fout ? await this.apparaten() : await this.wachtOp((m) => bereikt(m.get(a.id), v.actie, v.waarde));
+    const na = fout ? await this.apparaten() : await this.wachtOp((m) => bereikt(m.get(a.id), v.actie));
     const nieuw = na.get(a.id);
-    const gelukt = !fout && bereikt(nieuw, v.actie, v.waarde);
+    const gelukt = !fout && bereikt(nieuw, v.actie);
     const melding = gelukt ? null : `${SOORT_NAAM[a.soort] ?? 'Apparaat'} ${a.naam} reageert niet${fout ? `: ${fout}` : ''}`;
     this.o.audit.schrijf({
       tijd: new Date(this.klok()).toISOString(),
@@ -126,10 +112,10 @@ export class Bediening {
     this.controleer(wie);
     const ruimte = (await this.ruimtes()).find((r) => r.gebied === v.gebied);
     if (!ruimte) throw new BedienFout(404, 'Onbekende ruimte.');
-    const doel = ruimte.apparaten.filter((a) => a.soort !== 'scene' && a.bedienbaar && a.stand === 'aan');
+    const doel = ruimte.apparaten.filter((a) => a.bedienbaar && a.stand === 'aan');
     const fouten = new Map<string, string>();
     for (const a of doel) {
-      const aanroep = serviceVoor(a.id, 'uit', undefined, null);
+      const aanroep = serviceVoor(a.id, 'uit');
       if ('fout' in aanroep) {
         fouten.set(a.id, aanroep.fout);
         continue;

@@ -80,18 +80,18 @@ export function verdiepingVan(config: HuisConfig, gebied: { id: string; naam: st
 }
 
 /**
- * Welke apparaten de app mag bedienen (opt-in). Standaard alleen lampen en scènes;
+ * Welke apparaten de app mag bedienen (opt-in). Standaard alleen lampen;
  * stekkers en schakelaars alleen als ze per apparaat op bedienbaar staan. "overig"
  * (ventilator, rolluik) kan nooit: daar staat geen service voor op de whitelist.
  */
 export interface BedieningConfig {
-  standaard: Record<'lamp' | 'scene' | 'stekker' | 'schakelaar', boolean>;
+  standaard: Record<'lamp' | 'stekker' | 'schakelaar', boolean>;
   /** Per entity-id: bedienbaar ja/nee; gaat voor de standaard. */
   apparaten: Record<string, boolean>;
 }
 
 export const STANDAARD_BEDIENING: BedieningConfig = {
-  standaard: { lamp: true, scene: true, stekker: false, schakelaar: false },
+  standaard: { lamp: true, stekker: false, schakelaar: false },
   apparaten: {},
 };
 
@@ -101,6 +101,8 @@ function leesBediening(d: unknown, bron: string): BedieningConfig {
   const b = d as { standaard?: Record<string, unknown>; apparaten?: Record<string, unknown> };
   const standaard = { ...STANDAARD_BEDIENING.standaard };
   for (const [k, v] of Object.entries(b.standaard ?? {})) {
+    // Scènes bedient de app niet meer; een oude "scene"-regel negeren we.
+    if (k === 'scene') continue;
     if (!(k in standaard)) throw new Error(`${bron}: bediening.standaard.${k} bestaat niet`);
     if (typeof v !== 'boolean') throw new Error(`${bron}: bediening.standaard.${k} moet true of false zijn`);
     standaard[k as keyof typeof standaard] = v;
@@ -116,7 +118,7 @@ function leesBediening(d: unknown, bron: string): BedieningConfig {
 
 /** Of de app dit apparaat mag bedienen volgens huis.json. */
 export function isBedienbaar(config: HuisConfig | undefined, id: string, soort: string): boolean {
-  if (soort !== 'lamp' && soort !== 'scene' && soort !== 'stekker' && soort !== 'schakelaar') return false;
+  if (soort !== 'lamp' && soort !== 'stekker' && soort !== 'schakelaar') return false;
   const b = config?.bediening ?? STANDAARD_BEDIENING;
   return b.apparaten[id] ?? b.standaard[soort];
 }

@@ -1,9 +1,9 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { RECHTEN, type ApiError, type BedienActie, type BedienUitkomst } from '@thuis/shared';
+import { BEDIEN_ACTIES, RECHTEN, type ApiError, type BedienActie, type BedienUitkomst } from '@thuis/shared';
 import type { AuditRegel } from '../bediening/audit.js';
 import { BedienFout, type Bediening } from '../bediening/bediening.js';
 
-const ACTIES: BedienActie[] = ['aan', 'uit', 'helderheid', 'kleurtemperatuur', 'activeer'];
+const ACTIES: readonly BedienActie[] = BEDIEN_ACTIES;
 
 function magBedienen(request: FastifyRequest, reply: FastifyReply): boolean {
   if (request.rol && RECHTEN[request.rol].bedienen) return true;
@@ -45,14 +45,11 @@ export const bedieningRoutes: FastifyPluginAsync<{ bediening: Bediening | null }
   app.post('/bediening', async (request, reply) => {
     if (!magBedienen(request, reply)) return;
     if (!opts.bediening) return reply.code(503).send({ error: 'Bedienen', message: 'Bedienen kan alleen met Home Assistant gekoppeld.' });
-    const body = (request.body ?? {}) as { apparaat?: unknown; actie?: unknown; waarde?: unknown };
+    const body = (request.body ?? {}) as { apparaat?: unknown; actie?: unknown };
     if (typeof body.apparaat !== 'string' || !ACTIES.includes(body.actie as BedienActie)) {
-      return reply.code(400).send({ error: 'Bedienen', message: 'Stuur een apparaat en een actie.' });
+      return reply.code(400).send({ error: 'Bedienen', message: 'Stuur een apparaat en een actie (aan of uit).' });
     }
-    if (body.waarde !== undefined && typeof body.waarde !== 'number') {
-      return reply.code(400).send({ error: 'Bedienen', message: 'Waarde moet een getal zijn.' });
-    }
-    const verzoek = { apparaat: body.apparaat, actie: body.actie as BedienActie, ...(body.waarde !== undefined ? { waarde: body.waarde } : {}) };
+    const verzoek = { apparaat: body.apparaat, actie: body.actie as BedienActie };
     return antwoord(reply, () => opts.bediening!.voer(wie(request), verzoek), (u: BedienUitkomst) => u.apparaten.length > 0);
   });
 

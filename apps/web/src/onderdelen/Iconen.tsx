@@ -16,6 +16,8 @@ const TAB_PADEN: Partial<Record<SchermId, ReactNode>> = {
   overzicht: <path d="M3 11l9-7 9 7v9H3z" />,
   energie: <path d="M13 2L4 14h7l-1 8 9-12h-7z" />,
   klimaat: <path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z" />,
+  // Gloeilamp.
+  verlichting: <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />,
   beheer: (
     <>
       <circle cx="12" cy="12" r="3" />
