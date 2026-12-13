@@ -29,6 +29,16 @@ function soortVan(st: HaState): ApparaatSoort | null {
   return soort;
 }
 
+/**
+ * Lampgroep in plaats van een echte lamp: een Hue-ruimte of -zone (`is_hue_group`) of een
+ * HA-lichtgroep (attribuut `entity_id` met de leden). Die laten we weg: anders telt de hele
+ * ruimte als extra lamp ("3 van 2 aan"). "Alles uit" zet de losse lampen uit, en daarmee de groep.
+ */
+export function isLampGroep(st: HaState): boolean {
+  if (!st.entity_id.startsWith('light.')) return false;
+  return st.attributes.is_hue_group === true || Array.isArray(st.attributes.entity_id);
+}
+
 function standVan(st: HaState): Apparaat['stand'] {
   if (st.state === 'unavailable' || st.state === 'unknown') return 'niet beschikbaar';
   if (st.entity_id.startsWith('cover.')) return st.state === 'closed' ? 'uit' : 'aan';
@@ -52,7 +62,7 @@ export function apparatenPerGebied(states: HaState[], reg: HaRegisters, config: 
   const perGebied = new Map<string | null, Apparaat[]>();
   for (const st of states) {
     const soort = soortVan(st);
-    if (!soort) continue;
+    if (!soort || isLampGroep(st)) continue;
     const regel = entiteiten.get(st.entity_id);
     if (regel?.entity_category || regel?.hidden_by || regel?.disabled_by) continue;
     const apparaat = regel?.device_id ? apparaten.get(regel.device_id) : undefined;
