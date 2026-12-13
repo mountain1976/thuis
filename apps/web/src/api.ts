@@ -16,9 +16,10 @@ import {
   type MeResponse,
   type Overzicht,
 } from '@thuis/shared';
+import { apiFetch } from './sessie';
 
 async function haal<T>(pad: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${API_PREFIX}${pad}`, { signal, headers: { Accept: 'application/json' } });
+  const res = await apiFetch(`${API_PREFIX}${pad}`, { signal, headers: { Accept: 'application/json' } });
   if (res.status === 403) throw new Error('Je hebt geen toegang tot deze app.');
   if (!res.ok) {
     // De API geeft een Nederlandse melding mee (bijv. als Home Assistant niet bereikbaar is).
@@ -53,7 +54,7 @@ export const fetchVerlichting = (signal?: AbortSignal) => haal<VerlichtingData>(
  * stand terug met een melding; die tonen we, in plaats van een stille fout.
  */
 async function stuur(pad: string, body: unknown): Promise<BedienUitkomst> {
-  const res = await fetch(`${API_PREFIX}${pad}`, {
+  const res = await apiFetch(`${API_PREFIX}${pad}`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -70,7 +71,7 @@ export const ruimteUit = (v: RuimteUitVerzoek) => stuur('/bediening/ruimte-uit',
 
 /** Setpoint van de Atag ONE (alleen beheerders, na bevestiging). */
 export async function cvInstellen(v: CvInstelVerzoek): Promise<CvInstelUitkomst> {
-  const res = await fetch(`${API_PREFIX}/bediening/cv`, {
+  const res = await apiFetch(`${API_PREFIX}/bediening/cv`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify(v),

@@ -23,6 +23,7 @@ import {
   fetchOverzicht,
   fetchVerlichting,
 } from './api';
+import { SessieVerlopenFout, bewaakSessie } from './sessie';
 import { TabIcoon, ZonLogo } from './onderdelen/Iconen';
 import { ZijbalkOmgeving } from './onderdelen/Omgeving';
 import { Beheer } from './schermen/Beheer';
@@ -58,7 +59,10 @@ export const GAS_VERVERS_MS = 60_000;
 /** Hoe vaak de gastweergave ververst. */
 export const GAST_VERVERS_MS = 10_000;
 
-type Sessie = { kind: 'laden' } | { kind: 'ok'; me: MeResponse } | { kind: 'fout'; message: string };
+type Sessie =
+  | { kind: 'laden' }
+  | { kind: 'ok'; me: MeResponse }
+  | { kind: 'fout'; message: string; sessieVerlopen: boolean };
 
 function huidigPad(): string {
   return window.location.pathname;
@@ -72,10 +76,20 @@ function useSessie(): Sessie {
       (me) => setSessie({ kind: 'ok', me }),
       (err: unknown) => {
         if (controller.signal.aborted) return;
-        setSessie({ kind: 'fout', message: err instanceof Error ? err.message : String(err) });
+        setSessie({
+          kind: 'fout',
+          message: err instanceof Error ? err.message : String(err),
+          sessieVerlopen: err instanceof SessieVerlopenFout,
+        });
       },
     );
-    return () => controller.abort();
+    // Na terugkomen (tabblad weer zichtbaar, telefoon weer online) eerst een lichte controle:
+    // is de Access-sessie intussen verlopen, dan één herlaad zodat Access opnieuw inlogt.
+    const stop = bewaakSessie();
+    return () => {
+      controller.abort();
+      stop();
+    };
   }, []);
   return sessie;
 }
@@ -190,13 +204,27 @@ export function App() {
       <main className="midden">
         <section className="kaart" role="alert">
           <h1>Thuis</h1>
-          <p className="label label-fout">
-            <span className="bol" aria-hidden="true" /> Geen verbinding met de server
-          </p>
-          <p className="zacht">{sessie.message}</p>
-          <button type="button" className="knop" onClick={() => window.location.reload()}>
-            Opnieuw proberen
-          </button>
+          {sessie.sessieVerlopen ? (
+            <>
+              <p className="label label-info">
+                <span className="bol" aria-hidden="true" /> {sessie.message}
+              </p>
+              <p className="zacht">Gebeurt er niets? Log dan zelf opnieuw in.</p>
+              <button type="button" className="knop" onClick={() => window.location.reload()}>
+                Opnieuw inloggen
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="label label-fout">
+                <span className="bol" aria-hidden="true" /> Geen verbinding met de server
+              </p>
+              <p className="zacht">{sessie.message}</p>
+              <button type="button" className="knop" onClick={() => window.location.reload()}>
+                Opnieuw proberen
+              </button>
+            </>
+          )}
         </section>
       </main>
     );

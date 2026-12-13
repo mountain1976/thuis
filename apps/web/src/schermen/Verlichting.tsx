@@ -10,6 +10,7 @@ import {
 } from '@thuis/shared';
 import { bedien as bedienApi, ruimteUit as ruimteUitApi } from '../api';
 import type { Laadstatus } from '../usePeriodiek';
+import { Foutmelding } from '../onderdelen/Foutmelding';
 
 /**
  * Verlichting: per ruimte (HA-gebied) de lampen, stekkers, schakelaars en scènes met hun
@@ -292,11 +293,7 @@ export function Verlichting({ status }: { status: Laadstatus<VerlichtingData> })
           </p>
         </div>
       </header>
-      {status.kind === 'fout' && (
-        <p className="label label-fout" role="alert">
-          <span className="bol" aria-hidden="true" /> {data ? 'Verversen mislukt' : 'Verlichting ophalen mislukt'}: {status.message}
-        </p>
-      )}
+      <Foutmelding status={status} wat="Verlichting" />
       {status.kind === 'laden' && <p className="zacht">Verlichting ophalen…</p>}
       {data && data.ruimtes.length === 0 && (
         <section className="kaart">

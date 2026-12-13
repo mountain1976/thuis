@@ -6,6 +6,7 @@ import { CvKetel } from '../onderdelen/CvKetel';
 import { Binnenlucht } from '../onderdelen/Lucht';
 import type { Laadstatus } from '../usePeriodiek';
 import { NOG_NIET_BEDIENEN } from './Overzicht';
+import { Foutmelding } from '../onderdelen/Foutmelding';
 
 /**
  * Klimaat volgens docs/design/schermen/App-Woonkamer.dc.html: per airco de stand,
@@ -50,11 +51,7 @@ export function Klimaat({ status, ga }: { status: Laadstatus<KlimaatData>; ga: (
         </div>
       </header>
 
-      {status.kind === 'fout' && (
-        <p className="label label-fout" role="alert">
-          <span className="bol" aria-hidden="true" /> {data ? 'Verversen mislukt' : 'Klimaat ophalen mislukt'}: {status.message}
-        </p>
-      )}
+      <Foutmelding status={status} wat="Klimaat" />
       {status.kind === 'laden' && <p className="zacht">Klimaat ophalen…</p>}
 
       {data && <Binnenlucht lucht={data.lucht} />}

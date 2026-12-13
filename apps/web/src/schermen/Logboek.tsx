@@ -1,6 +1,7 @@
 import type { LogRegel } from '@thuis/shared';
 import { formatDagLang, formatKlok, hoofdletter } from '../format';
 import type { Laadstatus } from '../usePeriodiek';
+import { Foutmelding } from '../onderdelen/Foutmelding';
 
 /**
  * Logboek: wat er automatisch gebeurde (of in schaduwmodus zou gebeuren), met de reden.
@@ -22,11 +23,7 @@ export function Logboek({ status }: { status: Laadstatus<LogRegel[]> }) {
           <p className="ondertitel zacht">Wat de zonnesturing deed of in schaduwmodus zou doen, met de reden</p>
         </div>
       </header>
-      {status.kind === 'fout' && (
-        <p className="label label-fout" role="alert">
-          <span className="bol" aria-hidden="true" /> Logboek ophalen mislukt: {status.message}
-        </p>
-      )}
+      <Foutmelding status={status} wat="Logboek" />
       {status.kind === 'laden' && <p className="zacht">Logboek ophalen…</p>}
       {regels && regels.length === 0 && (
         <section className="kaart">

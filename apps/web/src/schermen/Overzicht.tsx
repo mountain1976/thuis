@@ -15,6 +15,7 @@ import {
 import { Bed, Sneeuwvlok, Thermometer, Vlam } from '../onderdelen/Iconen';
 import { TelefoonOmgeving } from '../onderdelen/Omgeving';
 import type { Laadstatus } from '../usePeriodiek';
+import { Foutmelding } from '../onderdelen/Foutmelding';
 
 /**
  * Overzicht volgens docs/design/schermen/Main.dc.html (website) en
@@ -57,12 +58,7 @@ export function Overzicht({ nu, status, ga }: OverzichtProps) {
         )}
       </header>
 
-      {status.kind === 'fout' && (
-        <p className="label label-fout" role="alert">
-          <span className="bol" aria-hidden="true" /> {data ? 'Verversen mislukt' : 'Overzicht ophalen mislukt'}:{' '}
-          {status.message}
-        </p>
-      )}
+      <Foutmelding status={status} wat="Overzicht" />
       {status.kind === 'laden' && <p className="zacht">Overzicht ophalen…</p>}
 
       {data && (

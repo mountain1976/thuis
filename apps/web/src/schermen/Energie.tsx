@@ -13,6 +13,7 @@ import {
 import { formatDagLang, formatEuro, formatKw, formatKwh, formatProcent, hoofdletter } from '../format';
 import { HuisIllustratie } from '../onderdelen/HuisIllustratie';
 import type { Laadstatus } from '../usePeriodiek';
+import { Foutmelding } from '../onderdelen/Foutmelding';
 
 /**
  * Energie volgens docs/design/schermen/Energie.dc.html (website) en App-Energie.dc.html
@@ -66,12 +67,7 @@ export function Energie({ nu, status, gas }: { nu: Date; status: Laadstatus<Ener
         <div className="alleen-telefoon-blok">{periodeKnoppen(true)}</div>
       </header>
 
-      {status.kind === 'fout' && (
-        <p className="label label-fout" role="alert">
-          <span className="bol" aria-hidden="true" /> {data ? 'Verversen mislukt' : 'Energie ophalen mislukt'}:{' '}
-          {status.message}
-        </p>
-      )}
+      <Foutmelding status={status} wat="Energie" />
       {status.kind === 'laden' && <p className="zacht">Energie ophalen…</p>}
 
       {data && (
