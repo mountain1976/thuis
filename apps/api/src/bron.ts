@@ -26,7 +26,7 @@ export interface GegevensBron {
   /** Ruimtes en apparaten (alleen beheerders: verraadt aanwezigheid). */
   verlichting(nu: Date): Promise<Verlichting>;
   /** Gasverbruik (alleen beheerders: verraadt aanwezigheid, bijv. douchen). */
-  gas(nu: Date): Promise<Gas>;
+  gas(nu: Date, periode?: EnergiePeriode): Promise<Gas>;
 }
 
 export const voorbeeldBron: GegevensBron = {
@@ -35,5 +35,5 @@ export const voorbeeldBron: GegevensBron = {
   klimaat: async (nu) => voorbeeldKlimaat(nu),
   logboek: async (nu) => voorbeeldOverzicht(nu).logboek,
   verlichting: async (nu) => voorbeeldVerlichting(nu),
-  gas: async (nu) => voorbeeldGas(nu),
+  gas: async (nu, periode) => voorbeeldGas(nu, periode),
 };

@@ -83,12 +83,15 @@ describe('Energie (website)', () => {
     expect(kies).toHaveBeenCalledWith('gisteren');
   });
 
-  it('toont gisteren met dezelfde blokken, zonder panelen; stroom nu blijft live', () => {
+  it('toont gisteren met dezelfde blokken, zonder panelen, en het huis over de hele dag in kWh', () => {
     render(<Energie nu={NU} status={{ kind: 'ok', data: voorbeeldEnergie(NU, 'gisteren') }} periode="gisteren" />);
     expect(screen.getByRole('button', { name: 'Gisteren' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('heading', { name: 'Gisteren' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Opwek en verbruik per uur · gisteren' })).toBeTruthy();
-    expect(screen.getByText('Waar gaat je stroom nu heen')).toBeTruthy();
+    expect(screen.getByText('Waar ging je stroom gisteren heen')).toBeTruthy();
+    // Huisillustratie: dagtotalen van gisteren (11,4 kWh opgewekt), niet de stroom van nu.
+    expect(screen.getAllByRole('img', { name: /^Je huis gisteren: zon 11,4 kilowattuur opgewekt/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Stroom gisteren').length).toBe(1);
     expect(screen.queryByText('Panelen vandaag')).toBeNull();
     // Een afgelopen dag heeft geen verwachting: niet in de legenda.
     expect(screen.queryByText(/Verwachting/)).toBeNull();
@@ -107,6 +110,14 @@ describe('Energie (website)', () => {
     expect(screen.getAllByText('Geen gegevens voor gisteren').length).toBeGreaterThan(0);
     expect(screen.queryByText('Opgewekt')).toBeNull();
     expect(screen.queryByText(/bespaard/)).toBeNull();
+  });
+});
+
+describe('Energie vandaag', () => {
+  it('toont het huis met de stroom van nu (live)', () => {
+    toon(voorbeeldEnergie(NU));
+    expect(screen.getByText('Waar gaat je stroom nu heen')).toBeTruthy();
+    expect(screen.getAllByRole('img', { name: /^Je huis met stroomstromen: zon 2,84 kilowatt/ }).length).toBeGreaterThan(0);
   });
 });
 

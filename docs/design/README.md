@@ -176,11 +176,13 @@ Zolang er geen airco's zijn, draait de regelaar in **schaduwmodus**: hij rekent 
 ## Energie: periodekeuze
 
 - **Knoppen:** Vandaag, Gisteren, Week, Maand, Jaar (in die volgorde). Vandaag en Gisteren werken; Week, Maand en Jaar staan uit tot de historie uit Home Assistant er is (zoals voorheen; uitleg in de tooltip).
-- **Gisteren** = de vorige kalenderdag, 00:00–24:00 Nederlandse tijd (ook goed op dagen van 23 of 25 uur). Dezelfde blokken en grafiek per uur, zonder verwachting en zonder panelen (daar is geen historie per paneel van). "Stroom nu", de huisillustratie en de opbrengst per maand blijven live.
+- **Gisteren** = de vorige kalenderdag, 00:00–24:00 Nederlandse tijd (ook goed op dagen van 23 of 25 uur). Dezelfde blokken en grafiek per uur, zonder verwachting en zonder panelen (daar is geen historie per paneel van). De opbrengst per maand blijft het hele jaar.
+- **Huisillustratie volgt de periode:** bij Vandaag de stroom van nu (live, kW, met ramen en airco-stand); bij Gisteren de hele dag in kWh ("Waar ging je stroom gisteren heen" / "Stroom gisteren"): opgewekt, verbruik huis, naar en van het net. De lijn naar het net wijst de kant op van de grootste stroom; de ramen zijn donker (de lichtstand van toen is niet bekend).
+- **Gas volgt de periode:** `/api/gas?periode=gisteren` geeft m³, euro, per uur, pieken en douche-schatting van die dag (gas- en cv-geschiedenis van 00:00–24:00). De knoppen Dag/Week/Maand van de Gas-kaart blijven het langere verloop.
 - **URL:** `?periode=gisteren`, zodat terug-knop en herladen werken. Vandaag staat niet in de URL. Na het wisselen toont het scherm geen gegevens van de vorige keuze, maar "Energie ophalen…".
 - **Lege staat:** heeft Home Assistant voor die dag geen uurwaarden (`heeftGegevens: false`), dan "Geen gegevens voor gisteren" in plaats van nullen.
 - **Telefoon:** titel op een eigen regel, de knoppen daaronder over de volle breedte; tikvlakken 44 px; past het niet, dan scrollt alleen de knoppenrij horizontaal. Onder 400 px korte labels (Gist., Wk, Mnd) met de volle naam als `aria-label`. Getest op 360 en 390 px (Edge, apparaatemulatie): geen horizontale overflow.
-- De Gas-kaart houdt zijn eigen keuze (Vandaag/Dag/Week/Maand); op de telefoon verdelen die vier knoppen nu de breedte, zodat ze op 360 px binnen de kaart blijven.
+- Op de telefoon verdelen de vier knoppen van de Gas-kaart de breedte, zodat ze op 360 px binnen de kaart blijven.
 
 ## Bouwvolgorde
 

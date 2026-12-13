@@ -134,6 +134,8 @@ export class HaBron implements GegevensBron {
   private readonly gasUren = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.vandaag);
   private readonly gasLang = new Cache<{ dag?: HaStatistiekPunt[]; week?: HaStatistiekPunt[]; maand?: HaStatistiekPunt[] }>(CACHE.kamers);
   private readonly gasHistorie = new Cache<HaHistorieStand[]>(CACHE.vandaag);
+  /** Gas van gisteren: verandert niet meer, dus 10 minuten bewaren (sleutel = de dag). */
+  private readonly gasGisteren = new Cache<{ dag: string; uren: Record<string, HaStatistiekPunt[]>; hist: HaHistorieStand[] | null; cv: HaHistorieStand[] | null }>(10 * 60_000);
   private readonly zonCache = new Cache<HaZonVerwachting | null>(CACHE.verwachting);
   private zonFout: string | null = null;
   private laatstBewaard = 0;
@@ -490,14 +492,20 @@ export class HaBron implements GegevensBron {
   }
 
   /** Gasverbruik: vandaag per uur, per dag/week/maand, de meterfrequentie en de douche-schatting. */
-  async gas(nu: Date): Promise<Gas> {
+  async gas(nu: Date, periode: EnergiePeriode = 'vandaag'): Promise<Gas> {
     const states = await this.haalStates(nu.getTime());
     const e = this.kaart(states);
     const id = e.gas;
-    const huidigUur = nlDelen(nu).uur;
+    const gisteren = periode === 'gisteren';
+    // De getoonde dag: vandaag tot nu, of gisteren 00:00–24:00 (NL, ook bij 23/25 uur).
+    const dagEind = gisteren ? middernacht(nu) : nu;
+    const dagStart = gisteren ? middernacht(new Date(dagEind.getTime() - 12 * 3_600_000)) : middernacht(nu);
+    const huidigUur = gisteren ? 23 : nlDelen(nu).uur;
     const leeg: Gas = {
       bron: 'live',
       tijd: nu.toISOString(),
+      periode,
+      dag: datumNl.format(dagStart),
       sensor: id ?? null,
       vandaag: { m3: null, euro: null },
       perUur: Array.from({ length: huidigUur + 1 }, (_, uur) => ({ uur, m3: null })),
@@ -513,20 +521,36 @@ export class HaBron implements GegevensBron {
     const lezer = this.opties.lezer;
     const starts = periodeStarts(nu);
     const stat = (start: Date, periode: HaPeriode) => lezer.statistieken({ start, eind: nu, ids: [id], periode, soorten: ['change'] });
-    const [uren, lang, gasHist, atag] = await Promise.all([
-      this.gasUren.haal(nu.getTime(), () => stat(middernacht(nu), 'hour')),
+    const historie = (entity: string, van: Date, tot: Date) => lezer.historie!(entity, van, tot);
+    const [vandaagUren, lang, vandaagHist, atag] = await Promise.all([
+      gisteren ? Promise.resolve(null) : this.gasUren.haal(nu.getTime(), () => stat(middernacht(nu), 'hour')),
       this.gasLang.haal(nu.getTime(), async () => {
         const [dag, week, maand] = await Promise.all([stat(starts.dag, 'day'), stat(starts.week, 'week'), stat(starts.maand, 'month')]);
         return { dag: dag[id], week: week[id], maand: maand[id] };
       }),
-      lezer.historie
-        ? this.gasHistorie.haal(nu.getTime(), () => lezer.historie!(id, new Date(nu.getTime() - 24 * 3_600_000), nu)).catch((err: unknown) => {
+      gisteren || !lezer.historie
+        ? Promise.resolve(null)
+        : this.gasHistorie.haal(nu.getTime(), () => historie(id, new Date(nu.getTime() - 24 * 3_600_000), nu)).catch((err: unknown) => {
             this.opties.log?.warn({ err: (err as Error).message }, 'Geschiedenis van de gasmeter ophalen mislukt');
             return null;
-          })
-        : Promise.resolve(null),
+          }),
       this.atag(nu).catch(() => null),
     ]);
+
+    // Gisteren: uren, gasgeschiedenis en cv-geschiedenis van die hele dag, samen bewaard.
+    const dag = datumNl.format(dagStart);
+    const laadGisteren = async () => {
+      const [uren, hist, cv] = await Promise.all([
+        lezer.statistieken({ start: dagStart, eind: dagEind, ids: [id], periode: 'hour', soorten: ['change'] }),
+        lezer.historie ? historie(id, dagStart, dagEind).catch(() => null) : Promise.resolve(null),
+        lezer.historie && atag ? historie(atag.climate, dagStart, dagEind).catch(() => null) : Promise.resolve(null),
+      ]);
+      return { dag, uren, hist, cv };
+    };
+    let g = gisteren ? await this.gasGisteren.haal(nu.getTime(), laadGisteren) : null;
+    if (g && g.dag !== dag) g = await laadGisteren();
+    const uren = g ? g.uren : vandaagUren!;
+    const gasHist = g ? g.hist : vandaagHist;
 
     const perUurMap = new Map<number, number>();
     for (const p of uren[id] ?? []) {
@@ -542,13 +566,12 @@ export class HaBron implements GegevensBron {
       doucheUitleg = `De gasmeter geeft ongeveer elk ${meter.mediaanMinuten} minuten een nieuwe stand. Dat is te grof om een douche te herkennen; daarom alleen de gaspieken per uur.`;
     } else if (meter.frequentie === 'onbekend') {
       doucheUitleg = 'Nog niet genoeg standen van de gasmeter om te zien hoe vaak hij bijwerkt; daarom (nog) geen douche-schatting.';
-    } else if (!atag || !lezer.historie) {
+    } else if (!atag || !lezer.historie || (g && !g.cv)) {
       doucheUitleg = 'Zonder de gegevens van de cv-thermostaat is verwarmen niet te onderscheiden van tapwater; daarom geen douche-schatting.';
     } else {
       try {
-        const start = middernacht(nu);
-        const cvHist = await this.cvHistorie.haal(nu.getTime(), () => lezer.historie!(atag.climate, start, nu));
-        douches = schatDouches(gasHist ?? [], cvHist, start, nu);
+        const cvHist = g ? g.cv! : await this.cvHistorie.haal(nu.getTime(), () => historie(atag.climate, dagStart, nu));
+        douches = schatDouches(gasHist ?? [], cvHist, dagStart, dagEind);
         doucheUitleg = `Schatting: een gaspiek van minstens ${DOUCHE.minMinuten} minuten boven ${DOUCHE.minM3PerUur.toLocaleString('nl-NL')} m³/u terwijl de cv de kamer niet verwarmt. Dat is meestal warm tapwater, zoals een lange douche, maar het kan ook iets anders zijn.`;
       } catch (err) {
         this.opties.log?.warn({ err: (err as Error).message }, 'Geschiedenis van de cv ophalen mislukt (gas)');

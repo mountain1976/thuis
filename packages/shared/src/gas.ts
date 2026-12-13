@@ -1,6 +1,7 @@
 /** Gasverbruik (P1-gasmeter), alleen lezen. Scherm Energie, alleen beheerders. */
 
 import type { DataBron } from './overzicht.js';
+import type { EnergiePeriode } from './energie.js';
 import { TARIEVEN } from './tarieven.js';
 
 /** Hoe vaak de gasmeter een nieuwe stand doorgeeft (gemeten uit de HA-geschiedenis). */
@@ -31,10 +32,15 @@ export interface DoucheSchatting {
 export interface Gas {
   bron: DataBron;
   tijd: string;
+  /** Getoonde dag: `vandaag`, `perUur`, `pieken` en `douches` gaan over die dag. */
+  periode: EnergiePeriode;
+  /** Die dag als YYYY-MM-DD (Nederlandse tijd). */
+  dag: string;
   /** De gebruikte gassensor, of null als er geen is. */
   sensor: string | null;
+  /** Totaal van de getoonde dag (vandaag of gisteren). */
   vandaag: { m3: number | null; euro: number | null };
-  /** Vandaag per uur, 00:00 t/m het huidige uur. */
+  /** Per uur van de getoonde dag: vandaag 00:00 t/m het huidige uur, gisteren 0–23. */
   perUur: GasUur[];
   perDag: GasPeriode[];
   perWeek: GasPeriode[];
@@ -71,16 +77,22 @@ export function gasEuro(m3: number): number {
   return Math.round(m3 * TARIEVEN.gasPerM3 * 100) / 100;
 }
 
-export function voorbeeldGas(nu: Date): Gas {
+const dagNl = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+export function voorbeeldGas(nu: Date, periode: EnergiePeriode = 'vandaag'): Gas {
+  const gisteren = periode === 'gisteren';
   const uur = Math.floor(nu.getTime() / 3_600_000) * 3_600_000;
   const verloop = [0, 0, 0, 0, 0, 0.12, 0.31, 0.42, 0.18, 0.05, 0.03, 0.02, 0.04, 0.03, 0.02, 0.05, 0.11, 0.22, 0.25, 0.2, 0.14, 0.08, 0.04, 0.01];
-  const huidig = new Date(nu).getHours();
-  const perUur = verloop.slice(0, huidig + 1).map((m3, u) => ({ uur: u, m3 }));
+  const huidig = gisteren ? 23 : new Date(nu).getHours();
+  // Gisteren iets anders dan vandaag, zodat het wisselen zichtbaar is.
+  const perUur = verloop.slice(0, huidig + 1).map((m3, u) => ({ uur: u, m3: gisteren ? Math.round(m3 * 1.15 * 100) / 100 : m3 }));
   const vandaag = Math.round(perUur.reduce((s, u) => s + (u.m3 ?? 0), 0) * 100) / 100;
   const dag = (i: number) => new Date(uur - i * 86_400_000);
   return {
     bron: 'voorbeeld',
     tijd: nu.toISOString(),
+    periode,
+    dag: dagNl.format(gisteren ? new Date(nu.getTime() - 86_400_000) : nu),
     sensor: null,
     vandaag: { m3: vandaag, euro: gasEuro(vandaag) },
     perUur,

@@ -19,6 +19,7 @@ function stubApi(me: MeResponse | number) {
     if (url === '/api/energie?periode=gisteren') return Response.json(voorbeeldEnergie(new Date(), 'gisteren'));
     if (url === '/api/beheer') return Response.json({ gebruikers: [], beveiliging: [], koppelingen: [] });
     if (url === '/api/gas') return Response.json(voorbeeldGas(new Date()));
+    if (url === '/api/gas?periode=gisteren') return Response.json(voorbeeldGas(new Date(), 'gisteren'));
     if (url === '/api/gast')
       return Response.json({ zonW: 2840, opgewektVandaagKwh: 14.2, ruimtes: [], geldigTot: null });
     return Response.json(health);

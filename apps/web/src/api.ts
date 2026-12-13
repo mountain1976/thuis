@@ -48,7 +48,9 @@ export const fetchBeheer = (signal?: AbortSignal) => haal<BeheerData>('/beheer',
 
 export const fetchGast = (signal?: AbortSignal) => haal<GastWeergave>('/gast', signal);
 
-export const fetchGas = (signal?: AbortSignal) => haal<Gas>('/gas', signal);
+/** Gas van vandaag (standaard) of gisteren. */
+export const fetchGas = (periode: EnergiePeriode = 'vandaag', signal?: AbortSignal) =>
+  haal<Gas>(periode === 'vandaag' ? '/gas' : `/gas?periode=${periode}`, signal);
 
 export const fetchVerlichting = (signal?: AbortSignal) => haal<VerlichtingData>('/verlichting', signal);
 
