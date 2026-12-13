@@ -84,6 +84,7 @@ describe('HaBron.gas', () => {
   ];
   function lezer(gasHist: HaHistorieStand[]) {
     const vragen: HaStatistiekVraag[] = [];
+    const historieVragen: { id: string; van: Date; tot: Date }[] = [];
     const l = {
       states: async () => STATES,
       weersverwachting: async () => [],
@@ -94,9 +95,12 @@ describe('HaBron.gas', () => {
         }
         return { 'sensor.gas_meter_gasverbruik': [{ start: Date.parse('2026-12-06T23:00:00Z'), change: 1.9 }] };
       },
-      historie: async (id: string) => (id.startsWith('sensor.gas') ? gasHist : [cv('00:00', 'idle')]),
+      historie: async (id: string, van: Date, tot: Date) => {
+        historieVragen.push({ id, van, tot });
+        return id.startsWith('sensor.gas') ? gasHist : [cv('00:00', 'idle')];
+      },
     } as unknown as HaLezer;
-    return { l, vragen };
+    return { l, vragen, historieVragen };
   }
 
   it('geeft vandaag in m³ en euro, per uur, pieken en de douche-schatting', async () => {
@@ -121,7 +125,59 @@ describe('HaBron.gas', () => {
   });
 });
 
+describe('HaBron.gas gisteren', () => {
+  const STATES: HaState[] = [
+    { entity_id: 'sensor.gas_meter_gasverbruik', state: '4000.5', attributes: { device_class: 'gas', unit_of_measurement: 'm³' } },
+    { entity_id: 'climate.woonkamer_atag_thermostat_atag', state: 'heat', attributes: { hvac_action: 'idle' } },
+  ];
+
+  it('geeft de hele vorige dag (00:00–24:00 NL): m³, euro, 24 uren, pieken en douches van die dag', async () => {
+    const vragen: HaStatistiekVraag[] = [];
+    const historieVragen: { id: string; van: Date; tot: Date }[] = [];
+    const l = {
+      states: async () => STATES,
+      weersverwachting: async () => [],
+      statistieken: async (v: HaStatistiekVraag) => {
+        vragen.push(v);
+        if (v.periode === 'hour') return { 'sensor.gas_meter_gasverbruik': [{ start: t('07:00'), change: 0.45 }, { start: t('18:00'), change: 0.2 }] };
+        return {};
+      },
+      historie: async (id: string, van: Date, tot: Date) => {
+        historieVragen.push({ id, van, tot });
+        return id.startsWith('sensor.gas') ? vijfMinuten() : [cv('00:00', 'idle')];
+      },
+    } as unknown as HaLezer;
+    const volgendeOchtend = new Date('2026-12-08T09:00:00Z'); // 10:00 NL; gisteren = 7 december
+    const g = await new HaBron({ lezer: l }).gas(volgendeOchtend, 'gisteren');
+    expect(g).toMatchObject({ periode: 'gisteren', dag: '2026-12-07', vandaag: { m3: 0.65, euro: 0.91 } });
+    expect(g.perUur).toHaveLength(24);
+    expect(g.pieken[0]).toEqual({ uur: 7, m3: 0.45 });
+    expect(g.douches).toHaveLength(1);
+    const uurVraag = vragen.find((v) => v.periode === 'hour')!;
+    expect([uurVraag.start.toISOString(), uurVraag.eind?.toISOString()]).toEqual(['2026-12-06T23:00:00.000Z', '2026-12-07T23:00:00.000Z']);
+    for (const h of historieVragen) {
+      expect([h.van.toISOString(), h.tot.toISOString()]).toEqual(['2026-12-06T23:00:00.000Z', '2026-12-07T23:00:00.000Z']);
+    }
+    expect(historieVragen.map((h) => h.id).sort()).toEqual(['climate.woonkamer_atag_thermostat_atag', 'sensor.gas_meter_gasverbruik']);
+  });
+});
+
 describe('GET /api/gas', () => {
+  it('geeft met ?periode=gisteren de vorige dag en weigert een onbekende periode', async () => {
+    const app = Fastify();
+    app.decorateRequest('rol', null);
+    app.addHook('onRequest', async (r) => {
+      r.rol = 'beheerder';
+    });
+    await app.register(schermRoutes, { bron: voorbeeldBron });
+    const res = await app.inject({ method: 'GET', url: '/gas?periode=gisteren' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json<{ periode: string; perUur: unknown[] }>()).toMatchObject({ periode: 'gisteren' });
+    expect(res.json<{ perUur: unknown[] }>().perUur).toHaveLength(24);
+    expect((await app.inject({ method: 'GET', url: '/gas?periode=volgende-week' })).statusCode).toBe(400);
+    await app.close();
+  });
+
   it('is er niet voor gasten', async () => {
     const app = Fastify();
     app.decorateRequest('rol', null);

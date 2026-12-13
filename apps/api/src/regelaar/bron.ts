@@ -34,7 +34,7 @@ export function metRegelaar(bron: GegevensBron, regelaar: SchaduwRegelaar): Gege
     },
     klimaat: (nu) => bron.klimaat(nu),
     verlichting: (nu) => bron.verlichting(nu),
-    gas: (nu) => bron.gas(nu),
+    gas: (nu, periode) => bron.gas(nu, periode),
     async logboek() {
       return regelaar.logboek();
     },

@@ -51,7 +51,15 @@ export const schermRoutes: FastifyPluginAsync<{ bron: GegevensBron }> = async (a
     lever(request, reply, () => opts.bron.verlichting(new Date())),
   );
   // Gas verraadt aanwezigheid (douchen): alleen beheerders.
-  app.get('/gas', (request, reply): Promise<Gas | undefined> => lever(request, reply, () => opts.bron.gas(new Date())));
+  // ?periode=vandaag (standaard) of ?periode=gisteren, net als /energie.
+  app.get('/gas', async (request, reply): Promise<Gas | undefined> => {
+    const periode = (request.query as { periode?: unknown } | undefined)?.periode ?? 'vandaag';
+    if (!isEnergiePeriode(periode)) {
+      void reply.code(400).send({ error: 'Bad Request', message: 'Onbekende periode: gebruik vandaag of gisteren.' } satisfies ApiError);
+      return;
+    }
+    return lever(request, reply, () => opts.bron.gas(new Date(), periode));
+  });
   app.get('/logboek', (request, reply): Promise<LogRegel[] | undefined> =>
     lever(request, reply, () => opts.bron.logboek(new Date())),
   );

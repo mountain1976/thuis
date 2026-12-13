@@ -70,7 +70,7 @@ Cloudflare Access staat vóór de hele hostname. Daarnaast controleert de API ze
 | GET | `/api/logboek` | beheerder | Logboek van de zonnesturing (nu in het geheugen), nieuwste eerst |
 | GET | `/api/beheer` | beheerder (beheren) | Gebruikers (uit `BEHEERDERS`), beveiliging en koppelingen |
 | GET | `/api/verlichting` | beheerder | Ruimtes (HA-gebieden) met lampen, stekkers en schakelaars; alleen lezen |
-| GET | `/api/gas` | beheerder | Gas vandaag (m³, €), per uur/dag/week/maand, meterfrequentie en douche-schatting |
+| GET | `/api/gas?periode=…` (vandaag, gisteren) | beheerder | Gas van de gekozen dag (m³, €, per uur, pieken, douche-schatting), per dag/week/maand en meterfrequentie. Onbekende periode: 400 |
 | POST | `/api/bediening` | beheerder | Eén apparaat aan/uit: `{apparaat, actie: aan|uit}`; whitelist en opt-in in de API |
 | POST | `/api/bediening/ruimte-uit` | beheerder | Alles uit in een ruimte, met `bevestigd: true` |
 | POST | `/api/bediening/cv` | beheerder | Setpoint Atag ONE: `{doelC, bevestigd: true}`, 12–23 °C, stap 0,5 |

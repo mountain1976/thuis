@@ -11,7 +11,7 @@ import {
   type Gas,
 } from '@thuis/shared';
 import { formatDagLang, formatEuro, formatKw, formatKwh, formatProcent, hoofdletter } from '../format';
-import { HuisIllustratie } from '../onderdelen/HuisIllustratie';
+import { HuisIllustratie, type DagStromen } from '../onderdelen/HuisIllustratie';
 import type { Laadstatus } from '../usePeriodiek';
 import { Foutmelding } from '../onderdelen/Foutmelding';
 
@@ -110,9 +110,24 @@ export function Energie({
           </div>
         </>
       )}
-      {gas && <GasKaart status={gas} />}
+      {gas && <GasKaart status={gas} periode={periode} />}
     </>
   );
+}
+
+/**
+ * Stromen over de hele gekozen dag, voor de huisillustratie. Alleen bij gisteren: vandaag
+ * toont de illustratie de stroom van nu (live). Zonder uurwaarden: null (dan ook live).
+ */
+export function dagStromen(data: EnergieData): DagStromen | undefined {
+  if (data.periode !== 'gisteren' || data.heeftGegevens === false) return undefined;
+  return {
+    naam: 'gisteren',
+    zonKwh: data.vandaag.opgewektKwh,
+    huisKwh: data.vandaag.verbruiktKwh,
+    naarNetKwh: data.vandaag.teruggeleverdKwh,
+    vanNetKwh: data.vandaag.vanNetKwh,
+  };
 }
 
 /** Geen uurwaarden voor de gekozen dag: een nette lege staat in plaats van nullen. */
@@ -134,6 +149,7 @@ function GeenGegevens({ data }: { data: EnergieData }) {
 function EnergieWebsite({ nu, data }: { nu: Date; data: EnergieData }) {
   const { vandaag } = data;
   const zv = vandaag.zelfVerbruiktKwh;
+  const dag = dagStromen(data);
   const titel = DAG_TITEL[data.periode ?? 'vandaag'];
   const metGegevens = data.heeftGegevens !== false;
   const netto2027 = nettoTeruglevering(new Date(`${EINDE_SALDERING}T12:00:00Z`));
@@ -146,22 +162,26 @@ function EnergieWebsite({ nu, data }: { nu: Date; data: EnergieData }) {
       <section className="raster-3">
         <div className="kaart-nacht span-2">
           <div className="kaart-kop">
-            <h2>Waar gaat je stroom nu heen</h2>
-            <span className="heel-klein nacht-zacht">{data.bron === 'live' ? 'live · lokaal' : 'voorbeeldwaarden'}</span>
+            <h2>{dag ? 'Waar ging je stroom gisteren heen' : 'Waar gaat je stroom nu heen'}</h2>
+            <span className="heel-klein nacht-zacht">
+              {data.bron === 'live' ? (dag ? 'hele dag · kWh' : 'live · lokaal') : 'voorbeeldwaarden'}
+            </span>
           </div>
-          <HuisIllustratie stroom={data.stroom} aircos={data.aircos} huis={data.huis} />
-          <div className="nacht-regel klein">
-            {data.gasM3PerUur !== null && (
-              <span>
-                Gas nu{' '}
-                {data.gasM3PerUur.toLocaleString('nl-NL', {
-                  minimumFractionDigits: 2,
-                })}{' '}
-                m³/u
-              </span>
-            )}
-            {data.zonnesturing && <span>Zonnesturing: {data.zonnesturing}</span>}
-          </div>
+          <HuisIllustratie stroom={data.stroom} dag={dag} aircos={data.aircos} huis={data.huis} />
+          {!dag && (
+            <div className="nacht-regel klein">
+              {data.gasM3PerUur !== null && (
+                <span>
+                  Gas nu{' '}
+                  {data.gasM3PerUur.toLocaleString('nl-NL', {
+                    minimumFractionDigits: 2,
+                  })}{' '}
+                  m³/u
+                </span>
+              )}
+              {data.zonnesturing && <span>Zonnesturing: {data.zonnesturing}</span>}
+            </div>
+          )}
         </div>
 
         <div className="stapel-16">
@@ -250,7 +270,9 @@ function EnergieWebsite({ nu, data }: { nu: Date; data: EnergieData }) {
             Opwek en verbruik per uur
             {data.periode === 'gisteren' && ' · gisteren'}
           </h2>
-          {metGegevens && <Legenda metVerwachting={heeftVerwachting(data.perUur)} toonVerwachting={data.periode !== 'gisteren'} />}
+          {metGegevens && (
+            <Legenda metVerwachting={heeftVerwachting(data.perUur)} toonVerwachting={data.periode !== 'gisteren'} />
+          )}
         </div>
         {metGegevens ? (
           <PerUur uren={data.perUur} verwachtTotaal={data.verwachtTotaalKwh} hoogte={180} />
@@ -445,26 +467,38 @@ function PerMaand({ data }: { data: EnergieData }) {
 
 function EnergieTelefoon({ data }: { data: EnergieData }) {
   const { stroom, vandaag } = data;
+  const dag = dagStromen(data);
   const woonkamer = data.aircos.find((a) => a.kamer === 'woonkamer');
   const van = stroom.terugleveringW <= 0 && stroom.afnameW > 0;
   return (
     <div className="stapel-telefoon stapel-10">
       <div className="kaart-nacht kaart-nacht-telefoon">
         <div className="kaart-kop">
-          <span className="nacht-titel">Stroom nu</span>
-          <span className="heel-klein nacht-zacht">{data.bron === 'live' ? 'live · lokaal' : 'voorbeeldwaarden'}</span>
+          <span className="nacht-titel">{dag ? 'Stroom gisteren' : 'Stroom nu'}</span>
+          <span className="heel-klein nacht-zacht">
+            {data.bron === 'live' ? (dag ? 'hele dag · kWh' : 'live · lokaal') : 'voorbeeldwaarden'}
+          </span>
         </div>
-        <HuisIllustratie stroom={stroom} aircos={data.aircos} huis={data.huis} compact />
-        <div className="nacht-tegels">
-          <NachtTegel klasse="rand-zon" label="Zonnepanelen" waarde={formatKw(stroom.zonW)} />
-          <NachtTegel
-            klasse={van ? 'rand-huis' : 'rand-groen'}
-            label={van ? 'Van het net' : 'Naar het net'}
-            waarde={formatKw(van ? stroom.afnameW : stroom.terugleveringW)}
-          />
-          {woonkamer && <NachtTegel klasse="rand-warm" label={woonkamer.naam} waarde={formatKw(woonkamer.vermogenW)} />}
-          <NachtTegel klasse="rand-huis" label="Rest van het huis" waarde={formatKw(stroom.huisW)} />
-        </div>
+        <HuisIllustratie stroom={stroom} dag={dag} aircos={data.aircos} huis={data.huis} compact />
+        {dag ? (
+          <div className="nacht-tegels">
+            <NachtTegel klasse="rand-zon" label="Zonnepanelen" waarde={formatKwh(dag.zonKwh)} />
+            <NachtTegel klasse="rand-groen" label="Naar het net" waarde={formatKwh(dag.naarNetKwh)} />
+            <NachtTegel klasse="rand-huis" label="Van het net" waarde={formatKwh(dag.vanNetKwh)} />
+            <NachtTegel klasse="rand-huis" label="Verbruik huis" waarde={formatKwh(dag.huisKwh)} />
+          </div>
+        ) : (
+          <div className="nacht-tegels">
+            <NachtTegel klasse="rand-zon" label="Zonnepanelen" waarde={formatKw(stroom.zonW)} />
+            <NachtTegel
+              klasse={van ? 'rand-huis' : 'rand-groen'}
+              label={van ? 'Van het net' : 'Naar het net'}
+              waarde={formatKw(van ? stroom.afnameW : stroom.terugleveringW)}
+            />
+            {woonkamer && <NachtTegel klasse="rand-warm" label={woonkamer.naam} waarde={formatKw(woonkamer.vermogenW)} />}
+            <NachtTegel klasse="rand-huis" label="Rest van het huis" waarde={formatKw(stroom.huisW)} />
+          </div>
+        )}
       </div>
 
       {data.heeftGegevens === false ? (

@@ -227,7 +227,8 @@ export function App() {
   const [energiePeriode, kiesEnergiePeriode] = useEnergiePeriode(pad);
   const haalEnergie = useCallback((signal: AbortSignal) => fetchEnergie(energiePeriode, signal), [energiePeriode]);
   const energie = usePeriodiek(haalEnergie, ENERGIE_VERVERS_MS, beheerder && pad === '/energie');
-  const gas = usePeriodiek(fetchGas, GAS_VERVERS_MS, beheerder && pad === '/energie');
+  const haalGas = useCallback((signal: AbortSignal) => fetchGas(energiePeriode, signal), [energiePeriode]);
+  const gas = usePeriodiek(haalGas, GAS_VERVERS_MS, beheerder && pad === '/energie');
   const klimaat = usePeriodiek(fetchKlimaat, KLIMAAT_VERVERS_MS, beheerder && pad === '/klimaat');
   const logboek = usePeriodiek(fetchLogboek, LOGBOEK_VERVERS_MS, beheerder && pad === '/logboek');
   const beheer = usePeriodiek(fetchBeheer, BEHEER_VERVERS_MS, beheerder && pad === '/beheer');

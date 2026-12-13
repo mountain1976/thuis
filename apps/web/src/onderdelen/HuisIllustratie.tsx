@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { VERDIEPINGEN, type AircoNu, type HuisStand, type StroomNu } from '@thuis/shared';
-import { formatKw } from '../format';
+import { formatKw, formatKwh } from '../format';
 import { HUIS_TEKENING } from './huisTekening';
 
 /**
@@ -106,8 +106,28 @@ export function beschrijfStromen(stroom: StroomNu, aircos: AircoNu[]): string {
   return `Je huis met stroomstromen: ${delen.join(', ')}`;
 }
 
+/**
+ * Energie over een hele dag (bijv. gisteren) in plaats van "nu". Dan tonen de labels kWh,
+ * gaat de lijn naar het net de kant op van de grootste stroom, en zijn de ramen donker
+ * (de lichtstand van toen weten we niet).
+ */
+export interface DagStromen {
+  /** "gisteren" of "vandaag", voor de beschrijving. */
+  naam: string;
+  zonKwh: number;
+  huisKwh: number;
+  naarNetKwh: number;
+  vanNetKwh: number;
+}
+
+export function beschrijfDag(d: DagStromen): string {
+  return `Je huis ${d.naam}: zon ${formatKwh(d.zonKwh)} opgewekt, huis ${formatKwh(d.huisKwh)} verbruikt, ${formatKwh(d.naarNetKwh)} naar het net en ${formatKwh(d.vanNetKwh)} van het net`.replace(/kWh/g, 'kilowattuur');
+}
+
 interface HuisIllustratieProps {
   stroom: StroomNu;
+  /** Gezet = dagweergave in kWh (zie DagStromen); anders "nu" in kW. */
+  dag?: DagStromen;
   aircos: AircoNu[];
   /** Telefoon: kleiner beeld zonder labels (de waarden staan in tegels eronder). */
   compact?: boolean;
@@ -124,7 +144,14 @@ export function huisClasses(huis: HuisStand | undefined): string[] {
   return uit;
 }
 
-export function HuisIllustratie({ stroom, aircos, compact = false, huis }: HuisIllustratieProps) {
+export function HuisIllustratie({ stroom, dag, aircos: aircosNu, compact = false, huis: huisNu }: HuisIllustratieProps) {
+  // Over een hele dag: geen airco-stand of ramen van nu.
+  const aircos = dag ? [] : aircosNu;
+  const huis = dag ? undefined : huisNu;
+  const w = dag
+    ? { zon: dag.zonKwh, huis: dag.huisKwh, terug: dag.naarNetKwh, af: dag.vanNetKwh }
+    : { zon: stroom.zonW, huis: stroom.huisW, terug: stroom.terugleveringW, af: stroom.afnameW };
+  const waarde = (v: number) => (dag ? formatKwh(v) : formatKw(v));
   const id = useId().replace(/:/g, '');
   const tekening = HUIS_TEKENING.replace(/__ID__/g, `${id}-`);
   const glow = `${id}-glow`;
@@ -133,16 +160,17 @@ export function HuisIllustratie({ stroom, aircos, compact = false, huis }: HuisI
   const slaapkamer = aircos.find((a) => a.kamer === 'slaapkamer');
   const wk = aircoWaarde(woonkamer);
   const sk = aircoWaarde(slaapkamer);
-  const zonAan = stroom.zonW > 0;
-  const terug = stroom.terugleveringW > 0;
-  const van = !terug && stroom.afnameW > 0;
+  const zonAan = w.zon > 0;
+  // Dag: de lijn gaat de kant op van de grootste stroom over die dag.
+  const terug = w.terug > 0 && (!dag || w.terug >= w.af);
+  const van = !terug && w.af > 0;
   const netKleur = terug ? GROEN : HUIS;
 
   const stromen = (
     <>
       {zonAan && <Stroom pad={PAD_ZON} kleur={ZON} glow={glow} />}
       {wk.actief && <Stroom pad={PAD_AIRCO_WOONKAMER} kleur={WARM} glow={glow} />}
-      {stroom.huisW > 0 && <Stroom pad={PAD_HUIS} kleur={HUIS} glow={glow} />}
+      {w.huis > 0 && <Stroom pad={PAD_HUIS} kleur={HUIS} glow={glow} />}
       {terug && <Stroom pad={PAD_NET} kleur={GROEN} glow={glow} />}
       {van && <Stroom pad={PAD_NET} kleur={HUIS} glow={glow} terug />}
       {!slaapkamer ? null : sk.actief ? (
@@ -167,7 +195,7 @@ export function HuisIllustratie({ stroom, aircos, compact = false, huis }: HuisI
       width="100%"
       height={compact ? 230 : undefined}
       role="img"
-      aria-label={beschrijfStromen(stroom, aircos)}
+      aria-label={dag ? beschrijfDag(dag) : beschrijfStromen(stroom, aircos)}
       className={['huis', zonAan ? '' : 'huis-zonloos', ...huisClasses(huis)].filter(Boolean).join(' ')}
     >
       <g className="huis-tekening" dangerouslySetInnerHTML={{ __html: tekening }} />
@@ -175,13 +203,13 @@ export function HuisIllustratie({ stroom, aircos, compact = false, huis }: HuisI
       <circle cx="-45.7" cy="165.0" r="5" fill="var(--nacht)" stroke={HUIS} strokeWidth="2" />
       <ellipse cx="28.6" cy="256.3" rx="20.2" ry="11.7" fill={netKleur} fillOpacity="0.15" stroke={netKleur} strokeWidth="1.5" filter={`url(#${glow})`} />
       <ellipse cx="28.6" cy="256.3" rx="8.1" ry="4.7" fill={netKleur} />
-      {(terug || van) && (
+      {!dag && (terug || van) && (
         <ellipse cx="28.6" cy="256.3" rx="33.7" ry="19.4" className="pulse" fill="none" stroke={netKleur} strokeOpacity="0.6" strokeWidth="1" />
       )}
 
       {!compact && (
         <>
-          <Label x={-335} y={-160} breedte={150} kleur={ZON} titel="Zonnepanelen" waarde={formatKw(stroom.zonW)} lijn={[-185, -140, -6, -22]} />
+          <Label x={-335} y={-160} breedte={150} kleur={ZON} titel="Zonnepanelen" waarde={waarde(w.zon)} lijn={[-185, -140, -6, -22]} />
           {slaapkamer && (
             <Label
               x={175}
@@ -206,14 +234,14 @@ export function HuisIllustratie({ stroom, aircos, compact = false, huis }: HuisI
               lijn={[175, 80, 46, 112]}
             />
           )}
-          <Label x={-335} y={225} breedte={145} kleur={HUIS} titel="Rest van het huis" waarde={formatKw(stroom.huisW)} lijn={[-190, 245, -46, 165]} />
+          <Label x={-335} y={225} breedte={145} kleur={HUIS} titel={dag ? 'Verbruik huis' : 'Rest van het huis'} waarde={waarde(w.huis)} lijn={[-190, 245, -46, 165]} />
           <Label
             x={110}
             y={285}
             breedte={175}
             kleur={netKleur}
-            titel={van ? 'Van het net · kabel' : 'Naar het net · kabel'}
-            waarde={formatKw(van ? stroom.afnameW : stroom.terugleveringW)}
+            titel={dag ? 'Naar · van het net' : van ? 'Van het net · kabel' : 'Naar het net · kabel'}
+            waarde={dag ? `${formatKwh(w.terug).replace(' kWh', '')} · ${formatKwh(w.af)}` : formatKw(van ? stroom.afnameW : stroom.terugleveringW)}
             lijn={[110, 300, 29, 256]}
           />
           <line x1="-150" y1="186" x2="-97" y2="136" stroke={P1} strokeOpacity="0.7" />

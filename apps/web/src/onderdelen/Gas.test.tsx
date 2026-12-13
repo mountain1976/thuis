@@ -19,6 +19,23 @@ describe('GasKaart', () => {
     expect(screen.getByRole('img', { name: /Gas per maand: hoogste jan/ })).toBeTruthy();
   });
 
+  it('volgt de gekozen dag: gisteren in m³ en euro, 24 uren, labels "gisteren"', () => {
+    const data = voorbeeldGas(NU, 'gisteren');
+    render(<GasKaart status={{ kind: 'ok', data }} periode="gisteren" />);
+    expect(screen.getByText('Gas gisteren')).toBeTruthy();
+    expect(screen.getByText('Kosten gisteren')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Gisteren' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('img', { name: /^Gas per uur gisteren/ })).toBeTruthy();
+    expect(screen.getByText(/Hoogste uren gisteren/)).toBeTruthy();
+    expect(data.perUur).toHaveLength(24);
+  });
+
+  it('toont geen gas van vandaag als gisteren gekozen is (nog aan het laden)', () => {
+    render(<GasKaart status={{ kind: 'ok', data: voorbeeldGas(NU) }} periode="gisteren" />);
+    expect(screen.getByText('Gas ophalen…')).toBeTruthy();
+    expect(screen.queryByText('Gas vandaag')).toBeNull();
+  });
+
   it('zegt bij een meter per uur dat er geen douche-schatting is, en toont de pieken', () => {
     const data: Gas = {
       ...voorbeeldGas(NU),
