@@ -10,7 +10,7 @@ import {
   type Verdieping,
   type Verlichting as VerlichtingData,
 } from '@thuis/shared';
-import { bedien as bedienApi, ruimteUit as ruimteUitApi, verdiepingSchakel } from '../api';
+import { bedien as bedienApi, ruimteSchakel } from '../api';
 import type { Laadstatus } from '../usePeriodiek';
 import { Foutmelding } from '../onderdelen/Foutmelding';
 
@@ -19,8 +19,8 @@ import { Foutmelding } from '../onderdelen/Foutmelding';
  * Er is geen ontwerp voor dit scherm in docs/design/schermen/; het volgt de kaartstijl van
  * Klimaat en Beheer. Alleen beheerders: verraadt aanwezigheid.
  *
- * Bedienen is alleen aan/uit per apparaat, "Alles uit" per ruimte (met bevestiging) en de
- * snelknoppen per verdieping onderaan (zonder bevestiging). Het kan alleen als de
+ * Bedienen is alleen aan/uit per apparaat en de snelknoppen "Alles aan" / "Alles uit" per
+ * ruimte (zonder bevestiging). Het kan alleen als de
  * API het toestaat (bedienen = 'aan') en het apparaat `bedienbaar` is (huis.json).
  * Een tik zet de schakelaar meteen om (optimistisch); daarna tonen we de echte stand die HA
  * teruggeeft. Mislukt het, dan gaat de schakelaar terug en staat er een duidelijke melding.
@@ -157,10 +157,11 @@ function RuimteKaart({
   voerUit: VoerUit;
 }) {
   const [melding, setMelding] = useState<{ fout: boolean; tekst: string } | null>(null);
-  const [bevestig, setBevestig] = useState(false);
 
   const aan = apparaten.filter((a) => a.stand === 'aan').length;
-  const uitDoel = apparaten.filter((a) => a.bedienbaar && a.stand === 'aan');
+  // Snelknoppen: alleen bedienbare apparaten; niet-beschikbare tellen niet mee.
+  const snel = apparaten.filter((a) => a.bedienbaar && a.stand !== 'niet beschikbaar');
+  const snelAan = snel.filter((a) => a.stand === 'aan').length;
   const kopId = `ruimte-${ruimte.gebied ?? 'zonder'}`;
   const ruimteBezig = apparaten.some((a) => bezig(a.id));
 
@@ -175,14 +176,12 @@ function RuimteKaart({
     void start([a.id], actie, () => bedienApi({ apparaat: a.id, actie }));
   };
 
-  const allesUit = () => {
-    setBevestig(false);
+  const alles = (actie: BedienActie) =>
     void start(
-      uitDoel.map((a) => a.id),
-      'uit',
-      () => ruimteUitApi({ gebied: ruimte.gebied!, bevestigd: true }),
+      snel.filter((a) => a.stand !== actie).map((a) => a.id),
+      actie,
+      () => ruimteSchakel({ gebied: ruimte.gebied!, actie }),
     );
-  };
 
   return (
     <section className="kaart ruimte-kaart" aria-labelledby={kopId}>
@@ -199,25 +198,27 @@ function RuimteKaart({
       {apparaten.map((a) => (
         <ApparaatRij key={a.id} a={a} kanBedienen={kanBedienen} bezig={bezig(a.id)} schakel={schakel} />
       ))}
-      {kanBedienen && ruimte.gebied && (uitDoel.length > 0 || bevestig) && (
-        <div className="ruimte-uit">
-          {bevestig ? (
-            <div role="group" aria-label={`Alles uit in ${ruimte.naam} bevestigen`} className="bevestig">
-              <p className="klein">
-                {uitDoel.length === 1 ? '1 apparaat' : `${uitDoel.length} apparaten`} in {ruimte.naam} uitzetten:{' '}
-                {uitDoel.map((a) => a.naam).join(', ')}?
-              </p>
-              <div className="knoppen">
-                <button type="button" className="knop knop-donker" disabled={ruimteBezig || uitDoel.length === 0} onClick={allesUit}>
-                  Ja, alles uit
-                </button>
-                <button type="button" className="knop" onClick={() => setBevestig(false)}>
-                  Annuleren
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button type="button" className="knop knop-breed" disabled={ruimteBezig} onClick={() => setBevestig(true)}>
+      {kanBedienen && ruimte.gebied && snel.length > 0 && (
+        <div className="ruimte-snel" role="group" aria-label={`Snelknoppen ${ruimte.naam}`}>
+          {snelAan < snel.length && (
+            <button
+              type="button"
+              className="knop knop-snel"
+              aria-label={`${ruimte.naam}: alles aan`}
+              disabled={ruimteBezig}
+              onClick={() => alles('aan')}
+            >
+              Alles aan
+            </button>
+          )}
+          {snelAan > 0 && (
+            <button
+              type="button"
+              className="knop knop-snel knop-donker"
+              aria-label={`${ruimte.naam}: alles uit`}
+              disabled={ruimteBezig}
+              onClick={() => alles('uit')}
+            >
               Alles uit
             </button>
           )}
@@ -232,88 +233,10 @@ function RuimteKaart({
   );
 }
 
-/**
- * Snelknoppen per verdieping, in een vaste balk onderaan (boven de tabbalk). Eén tik voert
- * direct uit, zonder bevestiging. Alleen bedienbare apparaten tellen mee; niet-beschikbare
- * worden overgeslagen. Iets aan: "Alles uit"; alles uit: "Alles aan"; gemengd: allebei.
- */
-function VerdiepingBalk({
-  verdiepingen,
-  bezig,
-  voerUit,
-}: {
-  verdiepingen: { id: Verdieping; apparaten: Apparaat[] }[];
-  bezig: (id: string) => boolean;
-  voerUit: VoerUit;
-}) {
-  const [melding, setMelding] = useState<string | null>(null);
-  const zichtbaar = verdiepingen
-    .map((v) => ({ ...v, doel: v.apparaten.filter((a) => a.bedienbaar && a.stand !== 'niet beschikbaar') }))
-    .filter((v) => v.doel.length > 0);
-  if (zichtbaar.length === 0) return null;
-
-  const druk = async (v: Verdieping, doel: Apparaat[], actie: BedienActie) => {
-    setMelding(null);
-    const ids = doel.filter((a) => a.stand !== actie).map((a) => a.id);
-    const fout = await voerUit(ids, actie, () => verdiepingSchakel({ verdieping: v, actie }));
-    if (fout) setMelding(`${VERDIEPING_TITEL[v]}: ${fout}`);
-  };
-
-  return (
-    <section className="verdieping-balk" aria-label="Snelknoppen per verdieping">
-      {melding && (
-        <p className="label label-fout verdieping-melding" role="alert">
-          <span className="bol" aria-hidden="true" /> {melding}
-        </p>
-      )}
-      <div className="verdieping-knoppen" style={{ gridTemplateColumns: `repeat(${zichtbaar.length}, minmax(0, 1fr))` }}>
-        {zichtbaar.map((v) => {
-          const aan = v.doel.filter((a) => a.stand === 'aan').length;
-          const loopt = v.doel.some((a) => bezig(a.id));
-          const titel = VERDIEPING_TITEL[v.id];
-          return (
-            <div key={v.id} role="group" aria-label={titel} className="verdieping-groep">
-              <div className="verdieping-naam">
-                <span className="vet">{titel}</span> <span className="zacht">{aan} aan</span>
-              </div>
-              {aan < v.doel.length && (
-                <button
-                  type="button"
-                  className="knop knop-snel"
-                  aria-label={`${titel}: alles aan`}
-                  disabled={loopt}
-                  onClick={() => void druk(v.id, v.doel, 'aan')}
-                >
-                  Alles aan
-                </button>
-              )}
-              {aan > 0 && (
-                <button
-                  type="button"
-                  className="knop knop-snel knop-donker"
-                  aria-label={`${titel}: alles uit`}
-                  disabled={loopt}
-                  onClick={() => void druk(v.id, v.doel, 'uit')}
-                >
-                  Alles uit
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
 export function Verlichting({ status }: { status: Laadstatus<VerlichtingData> }) {
   const data = 'data' in status ? status.data : undefined;
   const kanBedienen = data?.bedienen === 'aan';
   const { toon, bezig, voerUit } = useBediening(data);
-  const balk = VERDIEPINGEN.map((v) => ({
-    id: v,
-    apparaten: (data?.ruimtes ?? []).filter((r) => r.verdieping === v).flatMap((r) => r.apparaten.map(toon)),
-  }));
   const groepen: { titel: string; ruimtes: Ruimte[] }[] = [];
   if (data) {
     for (const v of VERDIEPINGEN) {
@@ -365,7 +288,6 @@ export function Verlichting({ status }: { status: Laadstatus<VerlichtingData> })
           </div>
         </section>
       ))}
-      {kanBedienen && <VerdiepingBalk verdiepingen={balk} bezig={bezig} voerUit={voerUit} />}
     </>
   );
 }

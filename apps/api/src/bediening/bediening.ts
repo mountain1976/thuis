@@ -5,10 +5,8 @@ import type {
   BedienVerzoek,
   CvInstelUitkomst,
   CvInstelVerzoek,
-  RuimteUitVerzoek,
-  VerdiepingVerzoek,
+  RuimteVerzoek,
 } from '@thuis/shared';
-import { VERDIEPINGEN } from '@thuis/shared';
 import type { HaLezer, HaRegisters } from '../ha/client.js';
 import { apparatenPerGebied } from '../ha/ruimtes.js';
 import type { HuisConfig } from '../huis.js';
@@ -57,8 +55,6 @@ export function standTekst(a: Apparaat | undefined): string {
 function bereikt(a: Apparaat | undefined, actie: BedienActie): boolean {
   return a?.stand === actie;
 }
-
-const VERDIEPING_NAAM: Record<string, string> = { beneden: 'Beneden', boven: 'Boven', zolder: 'Zolder' };
 
 const SOORT_NAAM: Record<string, string> = { lamp: 'Lamp', stekker: 'Stekker', schakelaar: 'Schakelaar' };
 
@@ -110,64 +106,18 @@ export class Bediening {
     return { gelukt, apparaten: nieuw ? [nieuw] : [], melding };
   }
 
-  /** "Alles uit" in één ruimte: alleen apparaten die bedienbaar zijn en aan staan. */
-  async ruimteUit(wie: string, v: RuimteUitVerzoek): Promise<BedienUitkomst> {
-    if (v.bevestigd !== true) throw new BedienFout(400, 'Bevestig eerst dat alles in deze ruimte uit mag.');
-    this.controleer(wie);
-    const ruimte = (await this.ruimtes()).find((r) => r.gebied === v.gebied);
-    if (!ruimte) throw new BedienFout(404, 'Onbekende ruimte.');
-    const doel = ruimte.apparaten.filter((a) => a.bedienbaar && a.stand === 'aan');
-    const fouten = new Map<string, string>();
-    for (const a of doel) {
-      const aanroep = serviceVoor(a.id, 'uit');
-      if ('fout' in aanroep) {
-        fouten.set(a.id, aanroep.fout);
-        continue;
-      }
-      try {
-        await this.o.schakelaar.schakel(aanroep);
-      } catch (err) {
-        fouten.set(a.id, (err as Error).message);
-      }
-    }
-    const na = doel.length ? await this.wachtOp((m) => doel.every((a) => m.get(a.id)?.stand === 'uit')) : new Map<string, Apparaat>();
-    const nietUit: string[] = [];
-    const tijd = new Date(this.klok()).toISOString();
-    for (const a of doel) {
-      const nieuw = na.get(a.id);
-      const gelukt = !fouten.has(a.id) && nieuw?.stand === 'uit';
-      if (!gelukt) nietUit.push(a.naam);
-      this.o.audit.schrijf({
-        tijd,
-        wie,
-        apparaat: a.id,
-        actie: `alles uit (${ruimte.naam})`,
-        oud: standTekst(a),
-        nieuw: standTekst(nieuw),
-        gelukt,
-        melding: gelukt ? null : `${a.naam} reageert niet${fouten.get(a.id) ? `: ${fouten.get(a.id)}` : ''}`,
-      });
-    }
-    return {
-      gelukt: nietUit.length === 0,
-      apparaten: doel.map((a) => na.get(a.id) ?? a),
-      melding: nietUit.length ? `Reageert niet: ${nietUit.join(', ')}` : doel.length ? null : 'Er stond niets aan dat de app mag bedienen.',
-    };
-  }
-
   /**
-   * Snelknop per verdieping: alles aan of alles uit, zonder bevestiging. De API kiest zelf de
+   * Snelknop per ruimte: alles aan of alles uit, zonder bevestiging. De API kiest zelf de
    * apparaten: alleen bedienbaar (opt-in), niet "niet beschikbaar", en alleen die nog niet in
    * de gevraagde stand staan. Per domein één HA-aanroep met de hele lijst.
    */
-  async verdieping(wie: string, v: VerdiepingVerzoek): Promise<BedienUitkomst> {
-    if (!VERDIEPINGEN.includes(v.verdieping)) throw new BedienFout(400, 'Onbekende verdieping.');
+  async ruimte(wie: string, v: RuimteVerzoek): Promise<BedienUitkomst> {
     if (v.actie !== 'aan' && v.actie !== 'uit') throw new BedienFout(400, 'Onbekende actie: alleen aan of uit.');
     this.controleer(wie);
-    const ruimtes = (await this.ruimtes()).filter((r) => r.verdieping === v.verdieping);
-    const bedienbaar = ruimtes.flatMap((r) => r.apparaten).filter((a) => a.bedienbaar && a.stand !== 'niet beschikbaar');
-    const naam = VERDIEPING_NAAM[v.verdieping];
-    if (bedienbaar.length === 0) throw new BedienFout(404, `${naam}: er is niets dat de app mag bedienen.`);
+    const ruimte = (await this.ruimtes()).find((r) => r.gebied !== null && r.gebied === v.gebied);
+    if (!ruimte) throw new BedienFout(404, 'Onbekende ruimte.');
+    const bedienbaar = ruimte.apparaten.filter((a) => a.bedienbaar && a.stand !== 'niet beschikbaar');
+    if (bedienbaar.length === 0) throw new BedienFout(404, `${ruimte.naam}: er is niets dat de app mag bedienen.`);
     const doel = bedienbaar.filter((a) => a.stand !== v.actie);
     if (doel.length === 0) return { gelukt: true, apparaten: bedienbaar, melding: null };
 
@@ -195,7 +145,7 @@ export class Bediening {
         tijd,
         wie,
         apparaat: a.id,
-        actie: `verdieping ${naam}: alles ${v.actie}`,
+        actie: `ruimte ${ruimte.naam}: alles ${v.actie}`,
         oud: standTekst(a),
         nieuw: standTekst(nieuw),
         gelukt,
