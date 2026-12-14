@@ -8,13 +8,32 @@ import type { DataBron, KamerId, StroomNu } from './overzicht.js';
 import { TARIEVEN, teruglevertarief } from './tarieven.js';
 
 /**
- * Welke dag het Energie-scherm toont. Vandaag = de lopende dag (met verwachting);
- * gisteren = de vorige kalenderdag, 00:00 tot 24:00 (Nederlandse tijd). "Stroom nu" en de
- * huisillustratie zijn altijd live, welke periode ook gekozen is.
+ * Welke periode het Energie-scherm toont (Nederlandse tijd):
+ * - vandaag = de lopende dag tot nu (met verwachting);
+ * - gisteren = de vorige kalenderdag, 00:00 tot 24:00;
+ * - week = deze week, maandag 00:00 tot nu;
+ * - maand = deze maand, de 1e 00:00 tot nu;
+ * - jaar = dit jaar, 1 januari 00:00 tot nu.
  */
-export type EnergiePeriode = 'vandaag' | 'gisteren';
+export type EnergiePeriode = 'vandaag' | 'gisteren' | 'week' | 'maand' | 'jaar';
 
-export const ENERGIE_PERIODES: readonly EnergiePeriode[] = ['vandaag', 'gisteren'];
+export const ENERGIE_PERIODES: readonly EnergiePeriode[] = ['vandaag', 'gisteren', 'week', 'maand', 'jaar'];
+
+/** Per uur (vandaag, gisteren), per dag (week, maand) of per maand (jaar). */
+export type EnergieStap = 'uur' | 'dag' | 'maand';
+
+export const PERIODE_INFO: Record<EnergiePeriode, { titel: string; klein: string; stap: EnergieStap }> = {
+  vandaag: { titel: 'Vandaag', klein: 'vandaag', stap: 'uur' },
+  gisteren: { titel: 'Gisteren', klein: 'gisteren', stap: 'uur' },
+  week: { titel: 'Deze week', klein: 'deze week', stap: 'dag' },
+  maand: { titel: 'Deze maand', klein: 'deze maand', stap: 'dag' },
+  jaar: { titel: 'Dit jaar', klein: 'dit jaar', stap: 'maand' },
+};
+
+/** Vandaag of gisteren: één dag, per uur. */
+export function isDagPeriode(p: EnergiePeriode): p is 'vandaag' | 'gisteren' {
+  return p === 'vandaag' || p === 'gisteren';
+}
 
 export function isEnergiePeriode(x: unknown): x is EnergiePeriode {
   return typeof x === 'string' && (ENERGIE_PERIODES as readonly string[]).includes(x);
@@ -42,7 +61,10 @@ export interface EnergieVandaag {
 }
 
 export interface EnergieUur {
+  /** Uur 0–23; bij week/maand/jaar het volgnummer van de dag of maand. */
   uur: number;
+  /** Label onder de staaf bij week/maand/jaar (bijv. "ma 7", "12", "jan"). */
+  label?: string;
   /** null voor uren die nog moeten komen. */
   opgewektKwh: number | null;
   verbruiktKwh: number | null;
@@ -73,8 +95,10 @@ export interface Energie {
   tijd: string;
   /** Getoonde dag; `vandaag`, `perUur`, `zonBestemming` en `panelenVandaag` gaan over die dag. */
   periode: EnergiePeriode;
-  /** Die dag als YYYY-MM-DD (Nederlandse tijd). */
+  /** Die dag als YYYY-MM-DD (Nederlandse tijd); bij week/maand/jaar de eerste dag. */
   dag: string;
+  /** Stap van de grafiek (`perUur`): uur, dag of maand. */
+  stap?: EnergieStap;
   /** false = Home Assistant heeft voor die dag geen uurwaarden (nette lege staat, geen nullen). */
   heeftGegevens: boolean;
   stroom: StroomNu;
@@ -83,13 +107,13 @@ export interface Energie {
   gasM3PerUur: number | null;
   /** Wat de zonnesturing nu overweegt, bijv. "slaapkamer start bij nog 700 W extra". */
   zonnesturing: string | null;
-  /** Totalen van de getoonde dag (vandaag of gisteren). */
+  /** Totalen van de getoonde periode (dag, week, maand of jaar tot nu). */
   vandaag: EnergieVandaag;
   verwachtTotaalKwh: number | null;
   perUur: EnergieUur[];
   zonBestemming: ZonBestemming;
   perMaand: { jaar: number; maanden: MaandOpbrengst[] };
-  /** Alleen voor vandaag; leeg voor gisteren (geen historie per paneel). */
+  /** Alleen voor vandaag; leeg voor andere periodes (geen historie per paneel). */
   panelenVandaag: PaneelVandaag[];
   /** Ramen (licht per verdieping) en airco-balken in de huisillustratie. */
   huis: HuisStand;

@@ -57,8 +57,34 @@ export function energiePerUur(
   return uit;
 }
 
+/**
+ * Energie per uurpunt over meerdere dagen: per begin van het uur (ms) opwek, afname en terug.
+ * Voor week, maand en jaar (energiePerUur voegt alles samen per uur van de dag).
+ */
+export function energiePerUurpunt(
+  statistiek: Record<string, HaStatistiekPunt[]>,
+  ids: { zon: string[]; afname: string[]; terug: string[] },
+): Map<number, UurEnergie> {
+  const uit = new Map<number, UurEnergie>();
+  const tel = (lijst: string[], veld: keyof UurEnergie) => {
+    for (const id of lijst) {
+      for (const p of statistiek[id] ?? []) {
+        if (p.change == null) continue;
+        const t = puntStart(p.start).getTime();
+        const u = uit.get(t) ?? { opwek: 0, afname: 0, terug: 0 };
+        u[veld] += p.change;
+        uit.set(t, u);
+      }
+    }
+  };
+  tel(ids.zon, 'opwek');
+  tel(ids.afname, 'afname');
+  tel(ids.terug, 'terug');
+  return uit;
+}
+
 /** Zelf verbruikte zonnestroom in een uur: wat er is opgewekt en niet teruggeleverd. */
-function zelf(u: UurEnergie): number {
+export function zelf(u: UurEnergie): number {
   return Math.max(0, u.opwek - u.terug);
 }
 
@@ -72,7 +98,7 @@ function rond(n: number, decimalen = 2): number {
  * verbruik huis = van het net + zon − teruggeleverd; zelfverbruik = (zon − terug) / zon;
  * zelfvoorzienend = (zon − terug) / verbruik huis. De besparing telt per uur en Eneco-tijdvak.
  */
-export function vandaagUitUren(uren: Map<number, UurEnergie>): EnergieVandaag {
+export function vandaagUitUren(uren: Iterable<[number, UurEnergie]>): EnergieVandaag {
   let opgewekt = 0;
   let afname = 0;
   let terug = 0;

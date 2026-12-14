@@ -47,3 +47,45 @@ export function beginJaar(nu: Date): Date {
 export function puntStart(start: number | string): Date {
   return new Date(typeof start === 'number' ? start : Date.parse(start));
 }
+
+const dagLabelNl = new Intl.DateTimeFormat('nl-NL', { timeZone: TIJDZONE, weekday: 'short', day: 'numeric' });
+const maandLabelNl = new Intl.DateTimeFormat('nl-NL', { timeZone: TIJDZONE, month: 'short' });
+
+/** Een deel van een periode in de grafiek: een dag of een maand, met begin en label. */
+export interface PeriodeDeel {
+  start: Date;
+  label: string;
+}
+
+/**
+ * Begin van deze week (maandag), maand of dit jaar in NL-tijd, en de delen voor de grafiek:
+ * week = 7 dagen (ma–zo), maand = alle dagen van de maand, jaar = 12 maanden.
+ */
+export function langePeriode(nu: Date, periode: 'week' | 'maand' | 'jaar'): { start: Date; delen: PeriodeDeel[] } {
+  const d = nlDelen(nu);
+  if (periode === 'jaar') {
+    const delen = Array.from({ length: 12 }, (_, i) => {
+      const start = nlMoment(d.jaar, i + 1, 1);
+      return { start, label: maandLabelNl.format(new Date(start.getTime() + 12 * 3_600_000)).replace('.', '') };
+    });
+    return { start: delen[0]!.start, delen };
+  }
+  if (periode === 'maand') {
+    const dagen = new Date(Date.UTC(d.jaar, d.maand, 0)).getUTCDate();
+    const delen = Array.from({ length: dagen }, (_, i) => ({ start: nlMoment(d.jaar, d.maand, i + 1), label: String(i + 1) }));
+    return { start: delen[0]!.start, delen };
+  }
+  const weekdag = (new Date(Date.UTC(d.jaar, d.maand - 1, d.dag)).getUTCDay() + 6) % 7; // ma = 0
+  const delen = Array.from({ length: 7 }, (_, i) => {
+    const start = nlMoment(d.jaar, d.maand, d.dag - weekdag + i);
+    return { start, label: dagLabelNl.format(new Date(start.getTime() + 12 * 3_600_000)).replace('.', '') };
+  });
+  return { start: delen[0]!.start, delen };
+}
+
+/** Index van het deel waar een moment in valt (het laatste deel met start <= moment), of -1. */
+export function deelVan(delen: PeriodeDeel[], moment: Date): number {
+  let i = -1;
+  for (let k = 0; k < delen.length; k++) if (delen[k]!.start.getTime() <= moment.getTime()) i = k;
+  return i;
+}

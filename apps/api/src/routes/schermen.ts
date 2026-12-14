@@ -38,7 +38,7 @@ export const schermRoutes: FastifyPluginAsync<{ bron: GegevensBron }> = async (a
   app.get('/energie', async (request, reply): Promise<Energie | undefined> => {
     const periode = (request.query as { periode?: unknown } | undefined)?.periode ?? 'vandaag';
     if (!isEnergiePeriode(periode)) {
-      void reply.code(400).send({ error: 'Bad Request', message: 'Onbekende periode: gebruik vandaag of gisteren.' } satisfies ApiError);
+      void reply.code(400).send({ error: 'Bad Request', message: 'Onbekende periode: gebruik vandaag, gisteren, week, maand of jaar.' } satisfies ApiError);
       return;
     }
     return lever(request, reply, () => opts.bron.energie(new Date(), periode));
@@ -55,7 +55,7 @@ export const schermRoutes: FastifyPluginAsync<{ bron: GegevensBron }> = async (a
   app.get('/gas', async (request, reply): Promise<Gas | undefined> => {
     const periode = (request.query as { periode?: unknown } | undefined)?.periode ?? 'vandaag';
     if (!isEnergiePeriode(periode)) {
-      void reply.code(400).send({ error: 'Bad Request', message: 'Onbekende periode: gebruik vandaag of gisteren.' } satisfies ApiError);
+      void reply.code(400).send({ error: 'Bad Request', message: 'Onbekende periode: gebruik vandaag, gisteren, week, maand of jaar.' } satisfies ApiError);
       return;
     }
     return lever(request, reply, () => opts.bron.gas(new Date(), periode));

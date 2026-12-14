@@ -3,6 +3,7 @@ import {
   EINDE_SALDERING,
   TARIEVEN,
   bespaardEuro,
+  PERIODE_INFO,
   nettoTeruglevering,
   teruglevertarief,
   type Energie as EnergieData,
@@ -20,23 +21,38 @@ import { Foutmelding } from '../onderdelen/Foutmelding';
  * (telefoon). Op telefoonbreedte toont de CSS de compacte variant.
  */
 
-/** Knoppen bovenaan: vandaag en gisteren werken; week, maand en jaar komen later. */
-type Keuze = EnergiePeriode | 'week' | 'maand' | 'jaar';
-const KEUZES: { id: Keuze; lang: string; kort: string }[] = [
+/** Knoppen bovenaan: vandaag, gisteren, deze week, deze maand en dit jaar (tot nu). */
+const KEUZES: { id: EnergiePeriode; lang: string; kort: string }[] = [
   { id: 'vandaag', lang: 'Vandaag', kort: 'Vandaag' },
   { id: 'gisteren', lang: 'Gisteren', kort: 'Gist.' },
   { id: 'week', lang: 'Week', kort: 'Wk' },
   { id: 'maand', lang: 'Maand', kort: 'Mnd' },
   { id: 'jaar', lang: 'Jaar', kort: 'Jaar' },
 ];
-const PERIODE_LATER = 'Week, maand en jaar komen met de historie uit Home Assistant.';
 const MAAND_LETTERS = ['j', 'f', 'm', 'a', 'm', 'j', 'j', 'a', 's', 'o', 'n', 'd'];
 
-/** Titel van de dagkaarten: "Vandaag" of "Gisteren". */
+/** Titel van de cijferkaarten: "Vandaag", "Gisteren", "Deze week", "Deze maand" of "Dit jaar". */
 export const DAG_TITEL: Record<EnergiePeriode, string> = {
-  vandaag: 'Vandaag',
-  gisteren: 'Gisteren',
+  vandaag: PERIODE_INFO.vandaag.titel,
+  gisteren: PERIODE_INFO.gisteren.titel,
+  week: PERIODE_INFO.week.titel,
+  maand: PERIODE_INFO.maand.titel,
+  jaar: PERIODE_INFO.jaar.titel,
 };
+
+const STAP_NAAM = { uur: 'uur', dag: 'dag', maand: 'maand' } as const;
+
+/** Datumregel onder de titel: de dag, of bij week/maand/jaar het begin of de naam ervan. */
+export function periodeRegel(periode: EnergiePeriode, start: Date): string {
+  if (periode === 'week')
+    return `Week van ${start.toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' })} tot nu`;
+  if (periode === 'maand')
+    return (
+      hoofdletter(start.toLocaleDateString('nl-NL', { month: 'long', year: 'numeric', timeZone: 'Europe/Amsterdam' })) + ' tot nu'
+    );
+  if (periode === 'jaar') return `${start.toLocaleDateString('nl-NL', { year: 'numeric', timeZone: 'Europe/Amsterdam' })} tot nu`;
+  return hoofdletter(formatDagLang(start));
+}
 
 /** YYYY-MM-DD (NL) → Date op het middaguur, voor de datumregel. */
 function dagDatum(dag: string): Date {
@@ -67,32 +83,30 @@ export function Energie({
         <div>
           <h1>Energie</h1>
           <p className="ondertitel zacht">
-            {hoofdletter(formatDagLang(Number.isNaN(dag.getTime()) ? nu : dag))}
+            {periodeRegel(
+              juist ? periode : periode === 'gisteren' ? 'gisteren' : 'vandaag',
+              Number.isNaN(dag.getTime()) ? nu : dag,
+            )}
             {juist?.bron === 'voorbeeld' && ' · voorbeeldwaarden'}
           </p>
         </div>
         <div className="periode-rij">
           <div className="periode" role="group" aria-label="Periode">
-            {KEUZES.map((k) => {
-              const kan = k.id === 'vandaag' || k.id === 'gisteren';
-              return (
-                <button
-                  key={k.id}
-                  type="button"
-                  className="seg"
-                  aria-pressed={periode === k.id}
-                  aria-label={k.lang}
-                  disabled={!kan}
-                  title={kan ? undefined : PERIODE_LATER}
-                  onClick={() => kan && kiesPeriode(k.id as EnergiePeriode)}
-                >
-                  <span className="seg-lang">{k.lang}</span>
-                  <span className="seg-kort" aria-hidden="true">
-                    {k.kort}
-                  </span>
-                </button>
-              );
-            })}
+            {KEUZES.map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                className="seg"
+                aria-pressed={periode === k.id}
+                aria-label={k.lang}
+                onClick={() => kiesPeriode(k.id)}
+              >
+                <span className="seg-lang">{k.lang}</span>
+                <span className="seg-kort" aria-hidden="true">
+                  {k.kort}
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       </header>
@@ -116,13 +130,14 @@ export function Energie({
 }
 
 /**
- * Stromen over de hele gekozen dag, voor de huisillustratie. Alleen bij gisteren: vandaag
- * toont de illustratie de stroom van nu (live). Zonder uurwaarden: null (dan ook live).
+ * Stromen over de hele gekozen periode, voor de huisillustratie. Niet bij vandaag: dan toont
+ * de illustratie de stroom van nu (live). Zonder gegevens: undefined (dan ook live).
  */
 export function dagStromen(data: EnergieData): DagStromen | undefined {
-  if (data.periode !== 'gisteren' || data.heeftGegevens === false) return undefined;
+  const periode = data.periode ?? 'vandaag';
+  if (periode === 'vandaag' || data.heeftGegevens === false) return undefined;
   return {
-    naam: 'gisteren',
+    naam: PERIODE_INFO[periode].klein,
     zonKwh: data.vandaag.opgewektKwh,
     huisKwh: data.vandaag.verbruiktKwh,
     naarNetKwh: data.vandaag.teruggeleverdKwh,
@@ -134,11 +149,11 @@ export function dagStromen(data: EnergieData): DagStromen | undefined {
 function GeenGegevens({ data }: { data: EnergieData }) {
   return (
     <div className="lege-staat">
-      <p className="vet">Geen gegevens voor {data.periode === 'gisteren' ? 'gisteren' : 'vandaag'}</p>
+      <p className="vet">Geen gegevens voor {PERIODE_INFO[data.periode ?? 'vandaag'].klein}</p>
       <p className="klein zacht">
-        {data.periode === 'gisteren'
-          ? 'Home Assistant heeft voor deze dag geen uurwaarden van opwek en verbruik.'
-          : 'Na het eerste hele uur verschijnen hier opwek en verbruik.'}
+        {data.periode === 'vandaag' || !data.periode
+          ? 'Na het eerste hele uur verschijnen hier opwek en verbruik.'
+          : 'Home Assistant heeft voor deze periode geen uurwaarden van opwek en verbruik.'}
       </p>
     </div>
   );
@@ -162,9 +177,15 @@ function EnergieWebsite({ nu, data }: { nu: Date; data: EnergieData }) {
       <section className="raster-3">
         <div className="kaart-nacht span-2">
           <div className="kaart-kop">
-            <h2>{dag ? 'Waar ging je stroom gisteren heen' : 'Waar gaat je stroom nu heen'}</h2>
+            <h2>{dag ? `Waar ging je stroom ${dag.naam} heen` : 'Waar gaat je stroom nu heen'}</h2>
             <span className="heel-klein nacht-zacht">
-              {data.bron === 'live' ? (dag ? 'hele dag · kWh' : 'live · lokaal') : 'voorbeeldwaarden'}
+              {data.bron === 'live'
+                ? dag
+                  ? data.periode === 'gisteren'
+                    ? 'hele dag · kWh'
+                    : 'tot nu · kWh'
+                  : 'live · lokaal'
+                : 'voorbeeldwaarden'}
             </span>
           </div>
           <HuisIllustratie stroom={data.stroom} dag={dag} aircos={data.aircos} huis={data.huis} />
@@ -267,11 +288,11 @@ function EnergieWebsite({ nu, data }: { nu: Date; data: EnergieData }) {
       <section className="kaart" aria-labelledby="per-uur">
         <div className="kaart-kop kaart-kop-wrap">
           <h2 id="per-uur">
-            Opwek en verbruik per uur
-            {data.periode === 'gisteren' && ' · gisteren'}
+            Opwek en verbruik per {STAP_NAAM[data.stap ?? 'uur']}
+            {data.periode && data.periode !== 'vandaag' && ` · ${PERIODE_INFO[data.periode].klein}`}
           </h2>
           {metGegevens && (
-            <Legenda metVerwachting={heeftVerwachting(data.perUur)} toonVerwachting={data.periode !== 'gisteren'} />
+            <Legenda metVerwachting={heeftVerwachting(data.perUur)} toonVerwachting={(data.periode ?? 'vandaag') === 'vandaag'} />
           )}
         </div>
         {metGegevens ? (
@@ -364,6 +385,14 @@ function Legenda({ metVerwachting, toonVerwachting = true }: { metVerwachting: b
 
 function perUurLabel(uren: EnergieUur[], verwachtTotaal: number | null): string {
   if (uren.length === 0) return 'Geen gegevens per uur';
+  if (uren[0]!.label !== undefined) {
+    const metWaarde = uren.filter((u) => u.opgewektKwh !== null);
+    if (metWaarde.length === 0) return 'Nog geen gegevens';
+    const piek = metWaarde.reduce((a, b) => ((b.opgewektKwh ?? 0) > (a.opgewektKwh ?? 0) ? b : a));
+    const opwek = metWaarde.reduce((s, u) => s + (u.opgewektKwh ?? 0), 0);
+    const verbruik = metWaarde.reduce((s, u) => s + (u.verbruiktKwh ?? 0), 0);
+    return `Van ${uren[0]!.label} tot ${uren.at(-1)!.label}: ${formatKwh(opwek)} opgewekt en ${formatKwh(verbruik)} verbruikt; meeste opwek op ${piek.label} met ${formatKwh(piek.opgewektKwh ?? 0)}`;
+  }
   const piek = uren.reduce((a, b) => ((b.opgewektKwh ?? b.verwachtKwh ?? 0) > (a.opgewektKwh ?? a.verwachtKwh ?? 0) ? b : a));
   const piekKwh = piek.opgewektKwh ?? piek.verwachtKwh ?? 0;
   let label = `Per uur van ${uren[0]!.uur} tot ${uren.at(-1)!.uur}: opwek piekt rond ${piek.uur} uur op ongeveer ${formatKwh(piekKwh, 0)}`;
@@ -380,13 +409,17 @@ function PerUur({ uren, verwachtTotaal, hoogte }: { uren: EnergieUur[]; verwacht
       {uren.map((u) => {
         const verleden = u.opgewektKwh !== null;
         const opwek = u.opgewektKwh ?? u.verwachtKwh ?? 0;
+        // Bij een maand (28–31 staven) niet elk label: dat past niet.
+        const tekst = u.label ?? String(u.uur);
+        const toon = uren.length <= 24 || u.uur % Math.ceil(uren.length / 12) === 0;
         return (
           <div key={u.uur} className="staaf-kolom">
             <div className="staaf-paar">
               <div
                 className={verleden ? 'staaf staaf-zon' : 'staaf staaf-verwacht'}
                 style={{
-                  height: `${Math.round((opwek / max) * schaal) + 2}px`,
+                  // Nog te komen dag of maand (geen waarde, geen verwachting): geen staaf.
+                  height: u.opgewektKwh === null && u.verwachtKwh === null ? 0 : `${Math.round((opwek / max) * schaal) + 2}px`,
                 }}
               />
               <div
@@ -396,7 +429,7 @@ function PerUur({ uren, verwachtTotaal, hoogte }: { uren: EnergieUur[]; verwacht
                 }}
               />
             </div>
-            <span className="heel-klein zacht">{u.uur}</span>
+            <span className="heel-klein zacht">{toon ? tekst : ''}</span>
           </div>
         );
       })}
@@ -423,7 +456,7 @@ function ZonBestemmingKaart({ data }: { data: EnergieData }) {
   ];
   return (
     <div className="kaart">
-      <h2>Waar ging de zon {data.periode === 'gisteren' ? 'gisteren' : 'vandaag'} heen</h2>
+      <h2>Waar ging de zon {PERIODE_INFO[data.periode ?? 'vandaag'].klein} heen</h2>
       <div className="verdeling verdeling-dik" role="img" aria-label={label}>
         {zichtbaar.map((d) => (
           <div key={d.naam} className={d.klasse} style={{ width: `${Math.round((d.kwh / som) * 100)}%` }} />
@@ -474,7 +507,7 @@ function EnergieTelefoon({ data }: { data: EnergieData }) {
     <div className="stapel-telefoon stapel-10">
       <div className="kaart-nacht kaart-nacht-telefoon">
         <div className="kaart-kop">
-          <span className="nacht-titel">{dag ? 'Stroom gisteren' : 'Stroom nu'}</span>
+          <span className="nacht-titel">{dag ? `Stroom ${dag.naam}` : 'Stroom nu'}</span>
           <span className="heel-klein nacht-zacht">
             {data.bron === 'live' ? (dag ? 'hele dag · kWh' : 'live · lokaal') : 'voorbeeldwaarden'}
           </span>
@@ -518,9 +551,12 @@ function EnergieTelefoon({ data }: { data: EnergieData }) {
 
           <div className="kaart-compact">
             <div className="kaart-kop">
-              <span className="nacht-titel kop-donker">Per uur{data.periode === 'gisteren' && ' · gisteren'}</span>
+              <span className="nacht-titel kop-donker">
+                Per {STAP_NAAM[data.stap ?? 'uur']}
+                {data.periode && data.periode !== 'vandaag' && ` · ${PERIODE_INFO[data.periode].klein}`}
+              </span>
               <span className="heel-klein zacht">
-                {data.periode === 'gisteren'
+                {(data.periode ?? 'vandaag') !== 'vandaag'
                   ? 'opwek · verbruik'
                   : `opwek · verbruik · ${heeftVerwachting(data.perUur) ? 'verwachting' : 'verwachting nog niet beschikbaar'}`}
               </span>

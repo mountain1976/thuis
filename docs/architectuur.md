@@ -64,13 +64,13 @@ Cloudflare Access staat vóór de hele hostname. Daarnaast controleert de API ze
 | GET | `/api/health` | open | Status, versie, uptime, of de toegangscontrole aanstaat |
 | GET | `/api/me` | Access-token + rol | E-mailadres en rol van de ingelogde gebruiker |
 | GET | `/api/overzicht` | beheerder | Overzicht: weer, kamers, stroom nu, vandaag, klimaat, zon per uur, panelen, logboek. |
-| GET | `/api/energie?periode=…` (vandaag, gisteren) | beheerder | Energie: stromen nu (altijd live), de gekozen dag per uur en in totaal, waar de zon heen ging, per maand, per paneel (alleen vandaag). Onbekende periode: 400 |
+| GET | `/api/energie?periode=…` (vandaag, gisteren, week, maand, jaar) | beheerder | Energie: stromen nu (altijd live), de gekozen periode per uur, dag of maand en in totaal, waar de zon heen ging, per maand, per paneel (alleen vandaag). Onbekende periode: 400 |
 | GET | `/api/klimaat` | beheerder | Klimaat: airco’s (stand, doel, waarom, overrulen) en de regels van de zonnesturing |
 | GET | `/api/koppeling` | beheerder | Status van de koppeling met Home Assistant, welke entiteit waarvoor gebruikt wordt, de energiebronnen, de lampen per verdieping (`huis`) per gebied de apparaten (`ruimtes`) de zonneverwachting (`zonVerwachting`) en de Atag-entiteiten (`atag`) |
 | GET | `/api/logboek` | beheerder | Logboek van de zonnesturing (nu in het geheugen), nieuwste eerst |
 | GET | `/api/beheer` | beheerder (beheren) | Gebruikers (uit `BEHEERDERS`), beveiliging en koppelingen |
 | GET | `/api/verlichting` | beheerder | Ruimtes (HA-gebieden) met lampen, stekkers en schakelaars; alleen lezen |
-| GET | `/api/gas?periode=…` (vandaag, gisteren) | beheerder | Gas van de gekozen dag (m³, €, per uur, pieken, douche-schatting), per dag/week/maand en meterfrequentie. Onbekende periode: 400 |
+| GET | `/api/gas?periode=…` (vandaag, gisteren, week, maand, jaar) | beheerder | Gas van de gekozen periode (m³, €, per uur of per dag/maand; pieken en douche-schatting alleen per dag), per dag/week/maand en meterfrequentie. Onbekende periode: 400 |
 | POST | `/api/bediening` | beheerder | Eén apparaat aan/uit: `{apparaat, actie: aan|uit}`; whitelist en opt-in in de API |
 | POST | `/api/bediening/ruimte` | beheerder | Snelknop per ruimte: `{ gebied, actie }` (aan of uit), zonder bevestiging; per domein één HA-aanroep |
 | POST | `/api/bediening/cv` | beheerder | Setpoint Atag ONE: `{doelC, bevestigd: true}`, 12–23 °C, stap 0,5 |
