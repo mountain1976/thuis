@@ -27,7 +27,7 @@ import {
 } from '@thuis/shared';
 import type { GegevensBron } from '../bron.js';
 import type { RegelaarMeting } from '../regelaar/regelaar.js';
-import { energiePerUur, getal, reeks, urenVoorGrafiek, vandaagUitUren, watt, type UurEnergie } from './berekening.js';
+import { energiePerUur, energiePerUurpunt, getal, reeks, urenVoorGrafiek, vandaagUitUren, watt, zelf, type UurEnergie } from './berekening.js';
 import type {
   HaEnergieBronnen,
   HaHistorieStand,
@@ -45,7 +45,7 @@ import { apparatenPerGebied } from './ruimtes.js';
 import { meterFrequentie, periodeStarts, periodes, schatDouches } from './gas.js';
 import { cvKetel, verwarmTijden, zoekAtag, type AtagEntiteiten } from './atag.js';
 import { paneelNamen, zoekEntiteiten, type Entiteiten } from './entiteiten.js';
-import { beginJaar, middernacht, nlDelen, puntStart } from './tijd.js';
+import { beginJaar, deelVan, langePeriode, middernacht, nlDelen, puntStart } from './tijd.js';
 import { weerToestand } from './weer.js';
 
 /** Over hoeveel komende uren de regelaar de verwachting meeweegt (in zijn log). */
@@ -124,6 +124,17 @@ export class HaBron implements GegevensBron {
   private readonly vandaag = new Cache<{ dag: string; stats: Record<string, HaStatistiekPunt[]> }>(CACHE.vandaag);
   /** Gisteren verandert niet meer; 10 minuten is ruim genoeg (late statistieken van HA). */
   private readonly gisteren = new Cache<{ dag: string; stats: Record<string, HaStatistiekPunt[]> }>(10 * 60_000);
+  /** Week, maand en jaar: uurstatistieken vanaf het begin van de periode, 10 minuten bewaard. */
+  private readonly lang = {
+    week: new Cache<{ start: number; stats: Record<string, HaStatistiekPunt[]> }>(10 * 60_000),
+    maand: new Cache<{ start: number; stats: Record<string, HaStatistiekPunt[]> }>(10 * 60_000),
+    jaar: new Cache<{ start: number; stats: Record<string, HaStatistiekPunt[]> }>(10 * 60_000),
+  };
+  private readonly gasPeriode = {
+    week: new Cache<{ start: number; stats: Record<string, HaStatistiekPunt[]> }>(10 * 60_000),
+    maand: new Cache<{ start: number; stats: Record<string, HaStatistiekPunt[]> }>(10 * 60_000),
+    jaar: new Cache<{ start: number; stats: Record<string, HaStatistiekPunt[]> }>(10 * 60_000),
+  };
   private readonly kamers = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.kamers);
   private readonly maanden = new Cache<Record<string, HaStatistiekPunt[]>>(CACHE.maanden);
   private readonly verwachting = new Cache<HaVerwachtingDag[]>(CACHE.verwachting);
@@ -346,6 +357,7 @@ export class HaBron implements GegevensBron {
 
   async energie(nu: Date, periode: EnergiePeriode = 'vandaag'): Promise<Energie> {
     if (periode === 'gisteren') return this.energieGisteren(nu);
+    if (periode === 'week' || periode === 'maand' || periode === 'jaar') return this.energieLang(nu, periode);
     const t = nu.getTime();
     const states = await this.haalStates(t);
     const e = this.kaart(states);
@@ -369,6 +381,7 @@ export class HaBron implements GegevensBron {
       tijd: nu.toISOString(),
       periode: 'vandaag',
       dag: datumNl.format(nu),
+      stap: 'uur',
       heeftGegevens: uren.size > 0,
       stroom: this.stroom(e, s),
       aircos: [],
@@ -421,6 +434,7 @@ export class HaBron implements GegevensBron {
       tijd: nu.toISOString(),
       periode: 'gisteren',
       dag,
+      stap: 'uur',
       heeftGegevens: uren.size > 0,
       stroom: this.stroom(e, s),
       aircos: [],
@@ -430,6 +444,63 @@ export class HaBron implements GegevensBron {
       verwachtTotaalKwh: null,
       perUur: urenVoorGrafiek(uren, 23, null),
       zonBestemming: { aircoWoonkamerKwh: null, aircoSlaapkamerKwh: null, huisKwh: Math.round(zelfTotaal * 100) / 100, netKwh: totaal.teruggeleverdKwh },
+      perMaand: maanden,
+      panelenVandaag: [],
+      huis,
+    };
+  }
+
+  /**
+   * Week, maand of jaar tot nu: totalen en per dag (week, maand) of per maand (jaar), uit de
+   * uurstatistieken (zodat "bespaard" per Eneco-tijdvak klopt). "Stroom nu" en de opbrengst
+   * per maand blijven live. Geen verwachting en geen panelen.
+   */
+  private async energieLang(nu: Date, periode: 'week' | 'maand' | 'jaar'): Promise<Energie> {
+    const { start, delen } = langePeriode(nu, periode);
+    const states = await this.haalStates(nu.getTime());
+    const e = this.kaart(states);
+    const s = this.zoeker(states);
+    const b = await this.energieBronnen(nu);
+    const laad = async () => ({
+      start: start.getTime(),
+      stats: await this.opties.lezer.statistieken({ start, eind: nu, ids: [...b.zon, ...b.afname, ...b.terug], periode: 'hour', soorten: ['change'] }),
+    });
+    let cache = await this.lang[periode].haal(nu.getTime(), laad);
+    if (cache.start !== start.getTime()) cache = await laad();
+    const punten = energiePerUurpunt(cache.stats, b);
+    const perDeel = delen.map(() => ({ opwek: 0, verbruik: 0 }));
+    const metUur: [number, UurEnergie][] = [];
+    for (const [t, u] of punten) {
+      const moment = new Date(t);
+      metUur.push([nlDelen(moment).uur, u]);
+      const i = deelVan(delen, moment);
+      if (i < 0) continue;
+      perDeel[i]!.opwek += u.opwek;
+      perDeel[i]!.verbruik += zelf(u) + u.afname;
+    }
+    const [maanden, huis] = await Promise.all([this.maandOpbrengst(nu), this.huisStand(nu).catch(() => HUIS_ONBEKEND)]);
+    const totaal = vandaagUitUren(metUur);
+    const zelfTotaal = Math.max(0, totaal.opgewektKwh - totaal.teruggeleverdKwh);
+    const rond2 = (n: number) => Math.round(n * 100) / 100;
+    return {
+      bron: 'live',
+      tijd: nu.toISOString(),
+      periode,
+      dag: datumNl.format(start),
+      stap: periode === 'jaar' ? 'maand' : 'dag',
+      heeftGegevens: punten.size > 0,
+      stroom: this.stroom(e, s),
+      aircos: [],
+      gasM3PerUur: null,
+      zonnesturing: null,
+      vandaag: totaal,
+      verwachtTotaalKwh: null,
+      // Delen die nog moeten komen: null (geen staaf), niet 0.
+      perUur: delen.map((d, i) => {
+        const komt = d.start.getTime() > nu.getTime();
+        return { uur: i, label: d.label, opgewektKwh: komt ? null : rond2(perDeel[i]!.opwek), verbruiktKwh: komt ? null : rond2(perDeel[i]!.verbruik), verwachtKwh: null };
+      }),
+      zonBestemming: { aircoWoonkamerKwh: null, aircoSlaapkamerKwh: null, huisKwh: rond2(zelfTotaal), netKwh: totaal.teruggeleverdKwh },
       perMaand: maanden,
       panelenVandaag: [],
       huis,
@@ -497,6 +568,7 @@ export class HaBron implements GegevensBron {
     const e = this.kaart(states);
     const id = e.gas;
     const gisteren = periode === 'gisteren';
+    const lang = periode === 'week' || periode === 'maand' || periode === 'jaar' ? langePeriode(nu, periode) : null;
     // De getoonde dag: vandaag tot nu, of gisteren 00:00–24:00 (NL, ook bij 23/25 uur).
     const dagEind = gisteren ? middernacht(nu) : nu;
     const dagStart = gisteren ? middernacht(new Date(dagEind.getTime() - 12 * 3_600_000)) : middernacht(nu);
@@ -505,10 +577,11 @@ export class HaBron implements GegevensBron {
       bron: 'live',
       tijd: nu.toISOString(),
       periode,
-      dag: datumNl.format(dagStart),
+      dag: datumNl.format(lang ? lang.start : dagStart),
       sensor: id ?? null,
       vandaag: { m3: null, euro: null },
-      perUur: Array.from({ length: huidigUur + 1 }, (_, uur) => ({ uur, m3: null })),
+      perUur: lang ? [] : Array.from({ length: huidigUur + 1 }, (_, uur) => ({ uur, m3: null })),
+      ...(lang ? { perPeriode: lang.delen.map((d) => ({ label: d.label, m3: null })) } : {}),
       perDag: [],
       perWeek: [],
       perMaand: [],
@@ -522,8 +595,8 @@ export class HaBron implements GegevensBron {
     const starts = periodeStarts(nu);
     const stat = (start: Date, periode: HaPeriode) => lezer.statistieken({ start, eind: nu, ids: [id], periode, soorten: ['change'] });
     const historie = (entity: string, van: Date, tot: Date) => lezer.historie!(entity, van, tot);
-    const [vandaagUren, lang, vandaagHist, atag] = await Promise.all([
-      gisteren ? Promise.resolve(null) : this.gasUren.haal(nu.getTime(), () => stat(middernacht(nu), 'hour')),
+    const [vandaagUren, verloop, vandaagHist, atag] = await Promise.all([
+      gisteren || lang ? Promise.resolve(null) : this.gasUren.haal(nu.getTime(), () => stat(middernacht(nu), 'hour')),
       this.gasLang.haal(nu.getTime(), async () => {
         const [dag, week, maand] = await Promise.all([stat(starts.dag, 'day'), stat(starts.week, 'week'), stat(starts.maand, 'month')]);
         return { dag: dag[id], week: week[id], maand: maand[id] };
@@ -536,6 +609,33 @@ export class HaBron implements GegevensBron {
           }),
       this.atag(nu).catch(() => null),
     ]);
+
+    if (lang) {
+      // Week en maand per dag, jaar per maand; delen die nog moeten komen: null.
+      const soort: HaPeriode = periode === 'jaar' ? 'month' : 'day';
+      const laad = async () => ({ start: lang.start.getTime(), stats: await stat(lang.start, soort) });
+      let c = await this.gasPeriode[periode as 'week' | 'maand' | 'jaar'].haal(nu.getTime(), laad);
+      if (c.start !== lang.start.getTime()) c = await laad();
+      const som = lang.delen.map(() => 0);
+      for (const p of c.stats[id] ?? []) {
+        if (typeof p.change !== 'number') continue;
+        // +12 uur: het begin van een dag/maand in UTC kan nog op de vorige dag vallen.
+        const i = deelVan(lang.delen, new Date(puntStart(p.start).getTime() + 12 * 3_600_000));
+        if (i >= 0) som[i]! += Math.max(0, p.change);
+      }
+      const perPeriode = lang.delen.map((d, i) => ({ label: d.label, m3: d.start.getTime() > nu.getTime() ? null : Math.round(som[i]! * 100) / 100 }));
+      const totaal = Math.round(som.reduce((a, b) => a + b, 0) * 100) / 100;
+      return {
+        ...leeg,
+        vandaag: { m3: totaal, euro: gasEuro(totaal) },
+        perPeriode,
+        perDag: periodes(verloop.dag, 'dag'),
+        perWeek: periodes(verloop.week, 'week'),
+        perMaand: periodes(verloop.maand, 'maand'),
+        meter: vandaagHist ? meterFrequentie(vandaagHist) : leeg.meter,
+        doucheUitleg: 'De douche-schatting is er per dag: kies Vandaag of Gisteren.',
+      };
+    }
 
     // Gisteren: uren, gasgeschiedenis en cv-geschiedenis van die hele dag, samen bewaard.
     const dag = datumNl.format(dagStart);
@@ -583,9 +683,9 @@ export class HaBron implements GegevensBron {
       ...leeg,
       vandaag: { m3: totaal, euro: gasEuro(totaal) },
       perUur,
-      perDag: periodes(lang.dag, 'dag'),
-      perWeek: periodes(lang.week, 'week'),
-      perMaand: periodes(lang.maand, 'maand'),
+      perDag: periodes(verloop.dag, 'dag'),
+      perWeek: periodes(verloop.week, 'week'),
+      perMaand: periodes(verloop.maand, 'maand'),
       pieken: perUur.filter((u) => (u.m3 ?? 0) > 0).sort((a, b) => (b.m3 ?? 0) - (a.m3 ?? 0)).slice(0, 3),
       meter,
       douches,

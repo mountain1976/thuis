@@ -2097,6 +2097,17 @@ dd {
   }
 }
 
+/* Gas-kaart op de telefoon: altijd het korte label ("Deze mnd"), vier knoppen passen anders niet. */
+@media (max-width: 720px) {
+  .gas-kaart .seg-lang {
+    display: none;
+  }
+
+  .gas-kaart .seg-kort {
+    display: inline;
+  }
+}
+
 /* Gas-kaart: de vier knoppen verdelen de breedte, zodat ze op 360 px binnen de kaart blijven. */
 @media (max-width: 720px) {
   .gas-kaart .periode {

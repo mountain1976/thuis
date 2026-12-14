@@ -10,13 +10,67 @@ const PANELEN = [1.47, 1.46, 1.47, 1.45, 1.45, 1.43, 1.44, 1.42, 1.28, 1.3];
 
 const dagNl = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit' });
 
+/** Voorbeeld voor week, maand en jaar: per dag of per maand, delen die nog komen null. */
+function voorbeeldLang(nu: Date, periode: 'week' | 'maand' | 'jaar'): Pick<Energie, 'dag' | 'stap' | 'perUur' | 'vandaag' | 'zonBestemming'> {
+  const d = new Date(nu);
+  let labels: string[];
+  let huidig: number;
+  let start: Date;
+  if (periode === 'jaar') {
+    labels = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+    huidig = d.getMonth();
+    start = new Date(d.getFullYear(), 0, 1, 12);
+  } else if (periode === 'maand') {
+    const dagen = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    labels = Array.from({ length: dagen }, (_, i) => String(i + 1));
+    huidig = d.getDate() - 1;
+    start = new Date(d.getFullYear(), d.getMonth(), 1, 12);
+  } else {
+    labels = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
+    huidig = (d.getDay() + 6) % 7;
+    start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - huidig, 12);
+  }
+  const jaar = periode === 'jaar';
+  const perUur = labels.map((label, i) => {
+    const komt = i > huidig;
+    // Jaar: opbrengst per maand zoals MAANDEN, verbruik ±300–420 kWh per maand.
+    const opwek = jaar ? MAANDEN[i]! : 6 + Math.sin(i * 1.7) * 4;
+    const verbruik = jaar ? 420 - (MAANDEN[i]! / 640) * 120 : 10 + Math.cos(i * 1.3) * 2;
+    return { uur: i, label, opgewektKwh: komt ? null : Math.round(opwek * 10) / 10, verbruiktKwh: komt ? null : Math.round(verbruik * 10) / 10, verwachtKwh: null };
+  });
+  const opgewekt = Math.round(perUur.reduce((a, u) => a + (u.opgewektKwh ?? 0), 0) * 10) / 10;
+  const verbruikt = Math.round(perUur.reduce((a, u) => a + (u.verbruiktKwh ?? 0), 0) * 10) / 10;
+  const zelf = Math.round(Math.min(opgewekt * 0.45, verbruikt * 0.6) * 10) / 10;
+  const terug = Math.round((opgewekt - zelf) * 10) / 10;
+  const vanNet = Math.round((verbruikt - zelf) * 10) / 10;
+  return {
+    dag: dagNl.format(start),
+    stap: periode === 'jaar' ? 'maand' : 'dag',
+    perUur,
+    vandaag: {
+      opgewektKwh: opgewekt,
+      verbruiktKwh: verbruikt,
+      teruggeleverdKwh: terug,
+      vanNetKwh: vanNet,
+      zelfverbruikProcent: opgewekt > 0 ? Math.round((zelf / opgewekt) * 100) : null,
+      zelfvoorzienendProcent: verbruikt > 0 ? Math.round((zelf / verbruikt) * 100) : null,
+      zelfVerbruiktKwh: { voordeel: Math.round(zelf * 0.8 * 10) / 10, standaard: Math.round(zelf * 0.2 * 10) / 10 },
+    },
+    zonBestemming: { aircoWoonkamerKwh: null, aircoSlaapkamerKwh: null, huisKwh: zelf, netKwh: terug },
+  };
+}
+
 export function voorbeeldEnergie(nu: Date, periode: EnergiePeriode = 'vandaag'): Energie {
+  if (periode === 'week' || periode === 'maand' || periode === 'jaar') {
+    return { ...voorbeeldEnergie(nu, 'gisteren'), periode, verwachtTotaalKwh: null, panelenVandaag: [], ...voorbeeldLang(nu, periode) };
+  }
   const vandaag = periode === 'vandaag';
   return {
     bron: 'voorbeeld',
     tijd: nu.toISOString(),
     periode,
     dag: dagNl.format(vandaag ? nu : new Date(nu.getTime() - 24 * 3_600_000)),
+    stap: 'uur',
     heeftGegevens: true,
     stroom: { zonW: 2840, huisW: 620, aircoW: 950, terugleveringW: 1270, afnameW: 0 },
     aircos: [

@@ -339,6 +339,38 @@ describe('HaBron', () => {
     expect(e.stroom).toEqual((await new HaBron({ lezer: new NepHa() }).energie(morgenochtend)).stroom);
   });
 
+  it('maakt Energie voor deze week: vanaf maandag 00:00 NL, per dag ma–zo, totalen en bespaard per tijdvak', async () => {
+    const ha = new NepHa();
+    const donderdag = new Date('2026-04-16T09:00:00Z'); // do 16 april 11:00 NL
+    const e = await new HaBron({ lezer: ha }).energie(donderdag, 'week');
+    const vraag = ha.vragen.find((v) => v.soorten.includes('change') && v.periode === 'hour')!;
+    expect(vraag.start.toISOString()).toBe('2026-04-12T22:00:00.000Z'); // ma 13 april 00:00 NL
+    expect(e).toMatchObject({ periode: 'week', dag: '2026-04-13', stap: 'dag', heeftGegevens: true, verwachtTotaalKwh: null, panelenVandaag: [] });
+    expect(e.perUur.map((u) => u.label)).toEqual(['ma 13', 'di 14', 'wo 15', 'do 16', 'vr 17', 'za 18', 'zo 19']);
+    // Alles in de fixture valt op woensdag 15 april.
+    expect(e.perUur[2]).toMatchObject({ opgewektKwh: 4, verbruiktKwh: 2.9 });
+    expect(e.perUur[0]).toMatchObject({ opgewektKwh: 0, verbruiktKwh: 0 });
+    // Dagen die nog moeten komen: geen staaf.
+    expect(e.perUur[4]).toMatchObject({ opgewektKwh: null, verbruiktKwh: null });
+    expect(e.vandaag).toMatchObject({ opgewektKwh: 4, teruggeleverdKwh: 1.5, vanNetKwh: 0.4, zelfVerbruiktKwh: { voordeel: 1.5, standaard: 1 } });
+  });
+
+  it('maakt Energie voor deze maand (per dag) en dit jaar (per maand)', async () => {
+    const nu = new Date('2026-04-16T09:00:00Z');
+    const ha = new NepHa();
+    const maand = await new HaBron({ lezer: ha }).energie(nu, 'maand');
+    expect(ha.vragen.find((v) => v.soorten.includes('change') && v.periode === 'hour')!.start.toISOString()).toBe('2026-03-31T22:00:00.000Z');
+    expect(maand.perUur).toHaveLength(30);
+    expect(maand.perUur[14]).toMatchObject({ label: '15', opgewektKwh: 4 });
+    const ha2 = new NepHa();
+    const jaar = await new HaBron({ lezer: ha2 }).energie(nu, 'jaar');
+    expect(ha2.vragen.find((v) => v.soorten.includes('change') && v.periode === 'hour')!.start.toISOString()).toBe('2025-12-31T23:00:00.000Z');
+    expect(jaar).toMatchObject({ dag: '2026-01-01', stap: 'maand' });
+    expect(jaar.perUur.map((u) => u.label)).toEqual(['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']);
+    expect(jaar.perUur[3]).toMatchObject({ opgewektKwh: 4 });
+    expect(jaar.perUur[4]!.opgewektKwh).toBeNull();
+  });
+
   it('rekent gisteren goed uit op de dag dat de zomertijd begon (23 uur)', async () => {
     const ha = new NepHa();
     await new HaBron({ lezer: ha }).energie(new Date('2026-03-30T10:00:00Z'), 'gisteren');

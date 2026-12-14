@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { TARIEVEN, type EnergiePeriode, type Gas, type GasPeriode } from '@thuis/shared';
+import { PERIODE_INFO, TARIEVEN, type EnergiePeriode, type Gas, type GasPeriode } from '@thuis/shared';
 import { formatEuro, formatKlok } from '../format';
 import type { Laadstatus } from '../usePeriodiek';
 
 /**
- * Gasverbruik (alleen beheerders), voor de dag die bovenaan Energie gekozen is (vandaag of
- * gisteren): totaal in m³ en euro, staafjes per uur/dag/week/maand,
+ * Gasverbruik (alleen beheerders), voor de periode die bovenaan Energie gekozen is (vandaag,
+ * gisteren, deze week, deze maand of dit jaar): totaal in m³ en euro, staafjes per uur/dag/week/maand,
  * de hoogste uren van vandaag en een voorzichtige schatting van lange douches, altijd als
  * schatting gelabeld met uitleg. Neutrale kleur: gas is niet alleen verwarmen.
  */
@@ -21,9 +21,12 @@ const WEERGAVEN: { id: Weergave; naam: string }[] = [
 const m3 = (n: number | null, d = 2) =>
   n === null ? '—' : `${n.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d })} m³`;
 
-const DAG: Record<EnergiePeriode, { titel: string; klein: string }> = {
-  vandaag: { titel: 'Vandaag', klein: 'vandaag' },
-  gisteren: { titel: 'Gisteren', klein: 'gisteren' },
+const KORT: Record<EnergiePeriode, string> = {
+  vandaag: 'Vandaag',
+  gisteren: 'Gisteren',
+  week: 'Deze wk',
+  maand: 'Deze mnd',
+  jaar: 'Dit jaar',
 };
 
 export function GasKaart({ status, periode = 'vandaag' }: { status: Laadstatus<Gas>; periode?: EnergiePeriode }) {
@@ -31,7 +34,7 @@ export function GasKaart({ status, periode = 'vandaag' }: { status: Laadstatus<G
   const ruw = 'data' in status ? status.data : undefined;
   // Gegevens van de vorige keuze tonen we niet: eerst de juiste dag ophalen.
   const data = ruw && (ruw.periode ?? 'vandaag') === periode ? ruw : undefined;
-  const d = DAG[periode];
+  const d = PERIODE_INFO[periode];
   if (!data) {
     return (
       <section className="kaart" aria-labelledby="gas-kop">
@@ -46,7 +49,7 @@ export function GasKaart({ status, periode = 'vandaag' }: { status: Laadstatus<G
   }
   const staven: { label: string; m3: number | null }[] =
     weergave === 'uur'
-      ? data.perUur.map((u) => ({ label: String(u.uur), m3: u.m3 }))
+      ? (data.perPeriode ?? data.perUur.map((u) => ({ label: String(u.uur), m3: u.m3 })))
       : (weergave === 'dag' ? data.perDag : weergave === 'week' ? data.perWeek : data.perMaand).map((p: GasPeriode) => ({
           label: p.label,
           m3: p.m3,
@@ -80,12 +83,28 @@ export function GasKaart({ status, periode = 'vandaag' }: { status: Laadstatus<G
 
           <div className="periode" role="group" aria-label="Gas per">
             {WEERGAVEN.map((w) => (
-              <button key={w.id} type="button" className="seg" aria-pressed={weergave === w.id} onClick={() => setWeergave(w.id)}>
-                {w.id === 'uur' ? d.titel : w.naam}
+              <button
+                key={w.id}
+                type="button"
+                className="seg"
+                aria-pressed={weergave === w.id}
+                aria-label={w.id === 'uur' ? d.titel : w.naam}
+                onClick={() => setWeergave(w.id)}
+              >
+                {w.id === 'uur' ? (
+                  <>
+                    <span className="seg-lang">{d.titel}</span>
+                    <span className="seg-kort" aria-hidden="true">
+                      {KORT[periode]}
+                    </span>
+                  </>
+                ) : (
+                  w.naam
+                )}
               </button>
             ))}
           </div>
-          <GasStaven staven={staven} weergave={weergave} dag={d.klein} />
+          <GasStaven staven={staven} weergave={weergave} dag={d.klein} stap={d.stap} />
 
           {data.pieken.length > 0 && (
             <p className="klein">
@@ -124,19 +143,32 @@ export function GasKaart({ status, periode = 'vandaag' }: { status: Laadstatus<G
   );
 }
 
-function GasStaven({ staven, weergave, dag }: { staven: { label: string; m3: number | null }[]; weergave: Weergave; dag: string }) {
+function GasStaven({
+  staven,
+  weergave,
+  dag,
+  stap,
+}: {
+  staven: { label: string; m3: number | null }[];
+  weergave: Weergave;
+  dag: string;
+  stap: string;
+}) {
   const max = Math.max(0.01, ...staven.map((s) => s.m3 ?? 0));
-  const hoogste = staven.reduce<{ label: string; m3: number | null } | null>((a, b) => ((b.m3 ?? 0) > (a?.m3 ?? 0) ? b : a), null);
+  const hoogste = staven.reduce<{ label: string; m3: number | null } | null>(
+    (a, b) => ((b.m3 ?? 0) > (a?.m3 ?? 0) ? b : a),
+    null,
+  );
   const label =
     staven.length === 0
       ? 'Nog geen gegevens'
-      : `Gas per ${weergave === 'uur' ? `uur ${dag}` : weergave}: hoogste ${hoogste?.label ?? ''} met ${m3(hoogste?.m3 ?? 0)}`;
+      : `Gas per ${weergave === 'uur' ? `${stap} ${dag}` : weergave}: hoogste ${hoogste?.label ?? ''} met ${m3(hoogste?.m3 ?? 0)}`;
   const toonLabel = (i: number) => staven.length <= 14 || i % Math.ceil(staven.length / 12) === 0;
   return (
     <div className="staven gas-staven" role="img" aria-label={label} style={{ height: 120 }}>
       {staven.map((s, i) => (
         <div key={`${s.label}-${i}`} className="staaf-kolom">
-          <div className="staaf staaf-gas" style={{ height: `${Math.round(((s.m3 ?? 0) / max) * 90) + 2}px` }} />
+          <div className="staaf staaf-gas" style={{ height: s.m3 === null ? 0 : `${Math.round((s.m3 / max) * 90) + 2}px` }} />
           <span className="heel-klein zacht">{toonLabel(i) ? s.label : ''}</span>
         </div>
       ))}

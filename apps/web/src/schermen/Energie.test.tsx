@@ -60,16 +60,16 @@ describe('Energie (website)', () => {
     expect(screen.getByText('1,28')).toBeTruthy();
   });
 
-  it('heeft Vandaag, Gisteren, Week, Maand en Jaar; alleen Vandaag en Gisteren werken nu', () => {
+  it('heeft Vandaag, Gisteren, Week, Maand en Jaar, allemaal te kiezen', () => {
     toon(voorbeeldEnergie(NU));
     const groep = screen.getByRole('group', { name: 'Periode' });
     const knoppen = within(groep).getAllByRole('button') as HTMLButtonElement[];
     expect(knoppen.map((k) => [k.getAttribute('aria-label'), k.disabled])).toEqual([
       ['Vandaag', false],
       ['Gisteren', false],
-      ['Week', true],
-      ['Maand', true],
-      ['Jaar', true],
+      ['Week', false],
+      ['Maand', false],
+      ['Jaar', false],
     ]);
     // Korte labels voor smalle schermen; de volle naam staat in aria-label.
     expect(knoppen.map((k) => k.querySelector('.seg-kort')?.textContent)).toEqual(['Vandaag', 'Gist.', 'Wk', 'Mnd', 'Jaar']);
@@ -110,6 +110,41 @@ describe('Energie (website)', () => {
     expect(screen.getAllByText('Geen gegevens voor gisteren').length).toBeGreaterThan(0);
     expect(screen.queryByText('Opgewekt')).toBeNull();
     expect(screen.queryByText(/bespaard/)).toBeNull();
+  });
+});
+
+describe('Energie week, maand en jaar', () => {
+  const metPeriode = (periode: 'week' | 'maand' | 'jaar') =>
+    render(<Energie nu={NU} periode={periode} status={{ kind: 'ok', data: voorbeeldEnergie(NU, periode) }} />);
+
+  it('deze week: totalen, per dag ma–zo, het huis over de week in kWh', () => {
+    const data = voorbeeldEnergie(NU, 'week');
+    metPeriode('week');
+    expect(screen.getAllByText('Deze week').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Opwek en verbruik per dag/)).toBeTruthy();
+    expect(screen.getByText('Waar ging je stroom deze week heen')).toBeTruthy();
+    expect(screen.getAllByRole('img', { name: new RegExp(`^Je huis deze week: zon ${data.vandaag.opgewektKwh.toLocaleString('nl-NL')}`) }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('ma').length).toBeGreaterThan(0);
+    expect(screen.getByText(/^Week van .* tot nu/)).toBeTruthy();
+    // Geen verwachting en geen panelen.
+    expect(screen.queryByText(/verwachting/i)).toBeNull();
+    expect(screen.queryByText('Panelen vandaag')).toBeNull();
+  });
+
+  it('deze maand per dag en dit jaar per maand', () => {
+    metPeriode('maand');
+    expect(screen.getAllByText('Deze maand').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Opwek en verbruik per dag · deze maand/)).toBeTruthy();
+    cleanup();
+    metPeriode('jaar');
+    expect(screen.getAllByText('Dit jaar').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Opwek en verbruik per maand · dit jaar/)).toBeTruthy();
+    expect(screen.getAllByText('jan').length).toBeGreaterThan(0);
+  });
+
+  it('toont geen gegevens van een andere periode tijdens het wisselen', () => {
+    render(<Energie nu={NU} periode="maand" status={{ kind: 'ok', data: voorbeeldEnergie(NU, 'week') }} />);
+    expect(screen.getByText('Energie ophalen…')).toBeTruthy();
   });
 });
 

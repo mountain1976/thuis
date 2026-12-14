@@ -162,6 +162,37 @@ describe('HaBron.gas gisteren', () => {
   });
 });
 
+describe('HaBron.gas week, maand en jaar', () => {
+  const STATES: HaState[] = [{ entity_id: 'sensor.gas_meter_gasverbruik', state: '4000.5', attributes: { device_class: 'gas', unit_of_measurement: 'm³' } }];
+
+  it('telt per dag (week) en per maand (jaar) op; komende delen null; geen douche-schatting', async () => {
+    const vragen: HaStatistiekVraag[] = [];
+    const l = {
+      states: async () => STATES,
+      weersverwachting: async () => [],
+      statistieken: async (v: HaStatistiekVraag) => {
+        vragen.push(v);
+        if (v.periode === 'day') {
+          return { 'sensor.gas_meter_gasverbruik': [{ start: Date.parse('2026-12-06T23:00:00Z'), change: 2 }, { start: Date.parse('2026-12-07T23:00:00Z'), change: 1.5 }] };
+        }
+        if (v.periode === 'month') return { 'sensor.gas_meter_gasverbruik': [{ start: Date.parse('2026-11-30T23:00:00Z'), change: 80 }] };
+        return {};
+      },
+    } as unknown as HaLezer;
+    const dinsdag = new Date('2026-12-08T19:00:00Z'); // di 8 december 20:00 NL
+    const week = await new HaBron({ lezer: l }).gas(dinsdag, 'week');
+    expect(week).toMatchObject({ periode: 'week', dag: '2026-12-07', vandaag: { m3: 3.5 }, perUur: [], pieken: [], douches: null });
+    expect(week.perPeriode!.map((p) => p.m3)).toEqual([2, 1.5, null, null, null, null, null]);
+    expect(week.perPeriode![0]!.label).toBe('ma 7');
+    expect(week.doucheUitleg).toMatch(/Vandaag of Gisteren/);
+    expect(vragen.some((v) => v.periode === 'day' && v.start.toISOString() === '2026-12-06T23:00:00.000Z')).toBe(true);
+    const jaar = await new HaBron({ lezer: l }).gas(dinsdag, 'jaar');
+    expect(jaar.perPeriode).toHaveLength(12);
+    expect(jaar.perPeriode![11]).toEqual({ label: 'dec', m3: 80 });
+    expect(jaar.vandaag.m3).toBe(80);
+  });
+});
+
 describe('GET /api/gas', () => {
   it('geeft met ?periode=gisteren de vorige dag en weigert een onbekende periode', async () => {
     const app = Fastify();

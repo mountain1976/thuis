@@ -30,6 +30,17 @@ describe('GasKaart', () => {
     expect(data.perUur).toHaveLength(24);
   });
 
+  it('volgt deze week: totaal, staafjes per dag, geen douche-schatting maar uitleg', () => {
+    const data = voorbeeldGas(NU, 'week');
+    render(<GasKaart status={{ kind: 'ok', data }} periode="week" />);
+    expect(screen.getByText('Gas deze week')).toBeTruthy();
+    expect(screen.getByText('Kosten deze week')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Deze week' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('img', { name: /^Gas per dag deze week/ })).toBeTruthy();
+    expect(screen.queryByText(/Hoogste uren/)).toBeNull();
+    expect(screen.getByText(/kies Vandaag of Gisteren/)).toBeTruthy();
+  });
+
   it('toont geen gas van vandaag als gisteren gekozen is (nog aan het laden)', () => {
     render(<GasKaart status={{ kind: 'ok', data: voorbeeldGas(NU) }} periode="gisteren" />);
     expect(screen.getByText('Gas ophalen…')).toBeTruthy();

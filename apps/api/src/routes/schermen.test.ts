@@ -79,7 +79,7 @@ describe('GET /api/energie', () => {
     app = await lokaleApp();
     const res = await app.inject({ method: 'GET', url: '/api/energie?periode=morgen' });
     expect(res.statusCode).toBe(400);
-    expect(res.json<{ message: string }>().message).toMatch(/vandaag of gisteren/);
+    expect(res.json<{ message: string }>().message).toMatch(/vandaag, gisteren, week, maand of jaar/);
   });
 });
 

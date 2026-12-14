@@ -40,6 +40,8 @@ export interface Gas {
   sensor: string | null;
   /** Totaal van de getoonde dag (vandaag of gisteren). */
   vandaag: { m3: number | null; euro: number | null };
+  /** Bij week/maand/jaar: per dag (week, maand) of per maand (jaar); delen die nog komen: null. */
+  perPeriode?: { label: string; m3: number | null }[];
   /** Per uur van de getoonde dag: vandaag 00:00 t/m het huidige uur, gisteren 0–23. */
   perUur: GasUur[];
   perDag: GasPeriode[];
@@ -80,6 +82,33 @@ export function gasEuro(m3: number): number {
 const dagNl = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 export function voorbeeldGas(nu: Date, periode: EnergiePeriode = 'vandaag'): Gas {
+  if (periode === 'week' || periode === 'maand' || periode === 'jaar') {
+    const basis = voorbeeldGas(nu, 'gisteren');
+    const d = new Date(nu);
+    const labels =
+      periode === 'jaar'
+        ? ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']
+        : periode === 'maand'
+          ? Array.from({ length: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() }, (_, i) => String(i + 1))
+          : ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
+    const huidig = periode === 'jaar' ? d.getMonth() : periode === 'maand' ? d.getDate() - 1 : (d.getDay() + 6) % 7;
+    const jaarM3 = [140, 125, 98, 61, 30, 18, 15, 16, 24, 55, 96, 74];
+    const perPeriode = labels.map((label, i) => ({
+      label,
+      m3: i > huidig ? null : periode === 'jaar' ? jaarM3[i]! : Math.round((2.4 + Math.sin(i * 1.3) * 0.7) * 100) / 100,
+    }));
+    const totaal = Math.round(perPeriode.reduce((a, p) => a + (p.m3 ?? 0), 0) * 100) / 100;
+    return {
+      ...basis,
+      periode,
+      vandaag: { m3: totaal, euro: gasEuro(totaal) },
+      perUur: [],
+      perPeriode,
+      pieken: [],
+      douches: null,
+      doucheUitleg: 'De douche-schatting is er per dag: kies Vandaag of Gisteren.',
+    };
+  }
   const gisteren = periode === 'gisteren';
   const uur = Math.floor(nu.getTime() / 3_600_000) * 3_600_000;
   const verloop = [0, 0, 0, 0, 0, 0.12, 0.31, 0.42, 0.18, 0.05, 0.03, 0.02, 0.04, 0.03, 0.02, 0.05, 0.11, 0.22, 0.25, 0.2, 0.14, 0.08, 0.04, 0.01];
