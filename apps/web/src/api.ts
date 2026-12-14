@@ -5,8 +5,7 @@ import {
   type CvInstelUitkomst,
   type CvInstelVerzoek,
   type BedienVerzoek,
-  type VerdiepingVerzoek,
-  type RuimteUitVerzoek,
+  type RuimteVerzoek,
   type Verlichting as VerlichtingData,
   type Energie,
   type EnergiePeriode,
@@ -73,10 +72,8 @@ async function stuur(pad: string, body: unknown): Promise<BedienUitkomst> {
 
 export const bedien = (v: BedienVerzoek) => stuur('/bediening', v);
 
-export const ruimteUit = (v: RuimteUitVerzoek) => stuur('/bediening/ruimte-uit', v);
-
-/** Snelknop: alles aan of uit op een verdieping (de API kiest de apparaten). */
-export const verdiepingSchakel = (v: VerdiepingVerzoek) => stuur('/bediening/verdieping', v);
+/** Snelknop: alles aan of uit in een ruimte (de API kiest de apparaten). */
+export const ruimteSchakel = (v: RuimteVerzoek) => stuur('/bediening/ruimte', v);
 
 /** Setpoint van de Atag ONE (alleen beheerders, na bevestiging). */
 export async function cvInstellen(v: CvInstelVerzoek): Promise<CvInstelUitkomst> {

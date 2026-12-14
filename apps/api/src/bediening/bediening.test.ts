@@ -134,20 +134,10 @@ describe('Bediening', () => {
     expect((await bediening.voer('a', { apparaat: 'switch.tv', actie: 'uit' })).gelukt).toBe(true);
   });
 
-  it('"alles uit" vraagt bevestiging en schakelt alleen bedienbare apparaten', async () => {
-    const { bediening, aanroepen, states } = maak();
-    await expect(bediening.ruimteUit('a', { gebied: 'woonkamer', bevestigd: false })).rejects.toMatchObject({ status: 400 });
-    const u = await bediening.ruimteUit('a', { gebied: 'woonkamer', bevestigd: true });
-    expect(u.gelukt).toBe(true);
-    expect(aanroepen.map((a) => a.entityId).sort()).toEqual(['light.bank', 'switch.tv']);
-    expect(states.get('switch.pomp')!.state).toBe('on');
-    expect(states.get('light.kast')!.state).toBe('on');
-  });
-
   it('noodstop BEDIENEN_UIT blokkeert alles', async () => {
     const { bediening, aanroepen } = maak({ uit: true });
     await expect(bediening.voer('a', { apparaat: 'light.bank', actie: 'uit' })).rejects.toMatchObject({ status: 503 });
-    await expect(bediening.ruimteUit('a', { gebied: 'woonkamer', bevestigd: true })).rejects.toMatchObject({ status: 503 });
+    await expect(bediening.ruimte('a', { gebied: 'woonkamer', actie: 'uit' })).rejects.toMatchObject({ status: 503 });
     expect(aanroepen).toEqual([]);
   });
 
@@ -160,7 +150,7 @@ describe('Bediening', () => {
   });
 });
 
-describe('snelknop per verdieping', () => {
+describe('snelknop per ruimte', () => {
   it('groepeert per domein tot één aanroep en weigert wat niet op de whitelist staat', () => {
     expect(groepServicesVoor(['light.a', 'light.b', 'switch.c'], 'uit')).toEqual([
       { service: 'light.turn_off', entityIds: ['light.a', 'light.b'] },
@@ -172,7 +162,7 @@ describe('snelknop per verdieping', () => {
 
   it('"alles uit": alleen bedienbare apparaten, niet-beschikbare overgeslagen, gebundeld, met auditlog', async () => {
     const { bediening, groepen, aanroepen, states, audit } = maak();
-    const u = await bediening.verdieping('arjan@example.com', { verdieping: 'beneden', actie: 'uit' });
+    const u = await bediening.ruimte('arjan@example.com', { gebied: 'woonkamer', actie: 'uit' });
     expect(u).toMatchObject({ gelukt: true, melding: null });
     expect(groepen).toEqual([
       { service: 'light.turn_off', entityIds: ['light.bank'] },
@@ -191,8 +181,8 @@ describe('snelknop per verdieping', () => {
     );
     expect(audit.lijst().map((r) => [r.wie, r.apparaat, r.actie, r.gelukt])).toEqual(
       expect.arrayContaining([
-        ['arjan@example.com', 'light.bank', 'verdieping Beneden: alles uit', true],
-        ['arjan@example.com', 'switch.tv', 'verdieping Beneden: alles uit', true],
+        ['arjan@example.com', 'light.bank', 'ruimte Woonkamer: alles uit', true],
+        ['arjan@example.com', 'switch.tv', 'ruimte Woonkamer: alles uit', true],
       ]),
     );
   });
@@ -200,30 +190,30 @@ describe('snelknop per verdieping', () => {
   it('"alles aan" schakelt alleen wat uit staat; staat alles al goed dan geen aanroep', async () => {
     const { bediening, groepen, states } = maak();
     states.get('light.bank')!.state = 'off';
-    await bediening.verdieping('a', { verdieping: 'beneden', actie: 'aan' });
+    await bediening.ruimte('a', { gebied: 'woonkamer', actie: 'aan' });
     expect(groepen).toEqual([{ service: 'light.turn_on', entityIds: ['light.bank'] }]);
-    const u = await bediening.verdieping('a', { verdieping: 'beneden', actie: 'aan' });
+    const u = await bediening.ruimte('a', { gebied: 'woonkamer', actie: 'aan' });
     expect(u.gelukt).toBe(true);
     expect(groepen).toHaveLength(1);
   });
 
   it('meldt welke lamp niet reageert en geeft de echte stand terug', async () => {
     const { bediening, audit } = maak({ dood: ['light.bank'] });
-    const u = await bediening.verdieping('a', { verdieping: 'beneden', actie: 'uit' });
+    const u = await bediening.ruimte('a', { gebied: 'woonkamer', actie: 'uit' });
     expect(u.gelukt).toBe(false);
     expect(u.melding).toMatch(/^Reageert niet: .*bank/i);
     expect(u.apparaten.find((a) => a.id === 'light.bank')!.stand).toBe('aan');
     expect(audit.lijst().find((r) => r.apparaat === 'light.bank')).toMatchObject({ gelukt: false });
   });
 
-  it('verdieping zonder bedienbare apparaten: 404; noodstop en rate limit gelden', async () => {
-    await expect(maak().bediening.verdieping('a', { verdieping: 'boven', actie: 'uit' })).rejects.toMatchObject({ status: 404 });
+  it('onbekende ruimte: 404; noodstop en rate limit gelden', async () => {
+    await expect(maak().bediening.ruimte('a', { gebied: 'zolderkamer', actie: 'uit' })).rejects.toMatchObject({ status: 404 });
     const stop = maak({ uit: true });
-    await expect(stop.bediening.verdieping('a', { verdieping: 'beneden', actie: 'uit' })).rejects.toMatchObject({ status: 503 });
+    await expect(stop.bediening.ruimte('a', { gebied: 'woonkamer', actie: 'uit' })).rejects.toMatchObject({ status: 503 });
     expect(stop.groepen).toEqual([]);
     const druk = maak({ maxPerMinuut: 1 });
-    await druk.bediening.verdieping('a', { verdieping: 'beneden', actie: 'uit' });
-    await expect(druk.bediening.verdieping('a', { verdieping: 'beneden', actie: 'aan' })).rejects.toMatchObject({ status: 429 });
+    await druk.bediening.ruimte('a', { gebied: 'woonkamer', actie: 'uit' });
+    await expect(druk.bediening.ruimte('a', { gebied: 'woonkamer', actie: 'aan' })).rejects.toMatchObject({ status: 429 });
   });
 });
 
@@ -244,10 +234,9 @@ describe('routes', () => {
   it('gast krijgt 403 op bedienen en het auditlog, en er wordt niets geschakeld', async () => {
     const { a, aanroepen } = await app('gast');
     const r1 = await a.inject({ method: 'POST', url: '/bediening', payload: { apparaat: 'light.bank', actie: 'uit' } });
-    const r2 = await a.inject({ method: 'POST', url: '/bediening/ruimte-uit', payload: { gebied: 'woonkamer', bevestigd: true } });
+    const r2 = await a.inject({ method: 'POST', url: '/bediening/ruimte', payload: { gebied: 'woonkamer', actie: 'uit' } });
     const r3 = await a.inject({ method: 'GET', url: '/auditlog' });
-    const r4 = await a.inject({ method: 'POST', url: '/bediening/verdieping', payload: { verdieping: 'beneden', actie: 'uit' } });
-    expect([r1.statusCode, r2.statusCode, r3.statusCode, r4.statusCode]).toEqual([403, 403, 403, 403]);
+    expect([r1.statusCode, r2.statusCode, r3.statusCode]).toEqual([403, 403, 403]);
     expect(aanroepen).toEqual([]);
     await a.close();
   });
@@ -266,18 +255,19 @@ describe('routes', () => {
     await a.close();
   });
 
-  it('snelknop: alleen { verdieping, actie }; apparaten uit de browser worden genegeerd', async () => {
+  it('snelknop: alleen { gebied, actie }; apparaten uit de browser worden genegeerd', async () => {
     const { a, groepen } = await app('beheerder');
     const r = await a.inject({
       method: 'POST',
-      url: '/bediening/verdieping',
-      payload: { verdieping: 'beneden', actie: 'uit', apparaten: ['switch.pomp', 'lock.voordeur'] },
+      url: '/bediening/ruimte',
+      payload: { gebied: 'woonkamer', actie: 'uit', apparaten: ['switch.pomp', 'lock.voordeur'] },
     });
     expect(r.statusCode).toBe(200);
     expect(groepen.flatMap((g) => g.entityIds).sort()).toEqual(['light.bank', 'switch.tv']);
-    for (const payload of [{ verdieping: 'kelder', actie: 'uit' }, { verdieping: 'beneden', actie: 'dimmen' }, {}]) {
-      expect((await a.inject({ method: 'POST', url: '/bediening/verdieping', payload })).statusCode).toBe(400);
+    for (const payload of [{ gebied: 'woonkamer', actie: 'dimmen' }, { actie: 'uit' }, {}]) {
+      expect((await a.inject({ method: 'POST', url: '/bediening/ruimte', payload })).statusCode).toBe(400);
     }
+    expect((await a.inject({ method: 'POST', url: '/bediening/ruimte', payload: { gebied: 'kelder', actie: 'uit' } })).statusCode).toBe(404);
     await a.close();
   });
 });

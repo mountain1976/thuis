@@ -62,18 +62,12 @@ export interface BedienVerzoek {
   actie: BedienActie;
 }
 
-export interface RuimteUitVerzoek {
-  gebied: string;
-  /** Moet true zijn: de app vraagt eerst om bevestiging. */
-  bevestigd: boolean;
-}
-
 /**
- * Snelknop per verdieping: alles aan of alles uit, zonder bevestiging. De browser stuurt
- * alleen de verdieping en de actie; de API kiest zelf de bedienbare apparaten.
+ * Snelknop per ruimte: alles aan of alles uit, zonder bevestiging. De browser stuurt alleen
+ * het gebied en de actie; de API kiest zelf de bedienbare apparaten.
  */
-export interface VerdiepingVerzoek {
-  verdieping: Verdieping;
+export interface RuimteVerzoek {
+  gebied: string;
   actie: BedienActie;
 }
 
