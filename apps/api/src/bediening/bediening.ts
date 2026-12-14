@@ -6,13 +6,15 @@ import type {
   CvInstelUitkomst,
   CvInstelVerzoek,
   RuimteUitVerzoek,
+  VerdiepingVerzoek,
 } from '@thuis/shared';
+import { VERDIEPINGEN } from '@thuis/shared';
 import type { HaLezer, HaRegisters } from '../ha/client.js';
 import { apparatenPerGebied } from '../ha/ruimtes.js';
 import type { HuisConfig } from '../huis.js';
 import type { Auditlog } from './audit.js';
 import type { Schakelaar } from './schakelclient.js';
-import { cvServiceVoor, serviceVoor } from './whitelist.js';
+import { cvServiceVoor, groepServicesVoor, serviceVoor } from './whitelist.js';
 
 /** Fout met HTTP-status en een Nederlandse melding voor de gebruiker. */
 export class BedienFout extends Error {
@@ -55,6 +57,8 @@ export function standTekst(a: Apparaat | undefined): string {
 function bereikt(a: Apparaat | undefined, actie: BedienActie): boolean {
   return a?.stand === actie;
 }
+
+const VERDIEPING_NAAM: Record<string, string> = { beneden: 'Beneden', boven: 'Boven', zolder: 'Zolder' };
 
 const SOORT_NAAM: Record<string, string> = { lamp: 'Lamp', stekker: 'Stekker', schakelaar: 'Schakelaar' };
 
@@ -148,6 +152,60 @@ export class Bediening {
       gelukt: nietUit.length === 0,
       apparaten: doel.map((a) => na.get(a.id) ?? a),
       melding: nietUit.length ? `Reageert niet: ${nietUit.join(', ')}` : doel.length ? null : 'Er stond niets aan dat de app mag bedienen.',
+    };
+  }
+
+  /**
+   * Snelknop per verdieping: alles aan of alles uit, zonder bevestiging. De API kiest zelf de
+   * apparaten: alleen bedienbaar (opt-in), niet "niet beschikbaar", en alleen die nog niet in
+   * de gevraagde stand staan. Per domein één HA-aanroep met de hele lijst.
+   */
+  async verdieping(wie: string, v: VerdiepingVerzoek): Promise<BedienUitkomst> {
+    if (!VERDIEPINGEN.includes(v.verdieping)) throw new BedienFout(400, 'Onbekende verdieping.');
+    if (v.actie !== 'aan' && v.actie !== 'uit') throw new BedienFout(400, 'Onbekende actie: alleen aan of uit.');
+    this.controleer(wie);
+    const ruimtes = (await this.ruimtes()).filter((r) => r.verdieping === v.verdieping);
+    const bedienbaar = ruimtes.flatMap((r) => r.apparaten).filter((a) => a.bedienbaar && a.stand !== 'niet beschikbaar');
+    const naam = VERDIEPING_NAAM[v.verdieping];
+    if (bedienbaar.length === 0) throw new BedienFout(404, `${naam}: er is niets dat de app mag bedienen.`);
+    const doel = bedienbaar.filter((a) => a.stand !== v.actie);
+    if (doel.length === 0) return { gelukt: true, apparaten: bedienbaar, melding: null };
+
+    const aanroepen = groepServicesVoor(
+      doel.map((a) => a.id),
+      v.actie,
+    );
+    if ('fout' in aanroepen) throw new BedienFout(400, aanroepen.fout);
+    const fouten = new Map<string, string>();
+    for (const aanroep of aanroepen) {
+      try {
+        await this.o.schakelaar.schakelGroep(aanroep);
+      } catch (err) {
+        for (const id of aanroep.entityIds) fouten.set(id, (err as Error).message);
+      }
+    }
+    const na = await this.wachtOp((m) => doel.every((a) => fouten.has(a.id) || m.get(a.id)?.stand === v.actie));
+    const nietGelukt: string[] = [];
+    const tijd = new Date(this.klok()).toISOString();
+    for (const a of doel) {
+      const nieuw = na.get(a.id);
+      const gelukt = !fouten.has(a.id) && nieuw?.stand === v.actie;
+      if (!gelukt) nietGelukt.push(a.naam);
+      this.o.audit.schrijf({
+        tijd,
+        wie,
+        apparaat: a.id,
+        actie: `verdieping ${naam}: alles ${v.actie}`,
+        oud: standTekst(a),
+        nieuw: standTekst(nieuw),
+        gelukt,
+        melding: gelukt ? null : `${a.naam} reageert niet${fouten.get(a.id) ? `: ${fouten.get(a.id)}` : ''}`,
+      });
+    }
+    return {
+      gelukt: nietGelukt.length === 0,
+      apparaten: bedienbaar.map((a) => na.get(a.id) ?? a),
+      melding: nietGelukt.length ? `Reageert niet: ${nietGelukt.join(', ')}` : null,
     };
   }
 

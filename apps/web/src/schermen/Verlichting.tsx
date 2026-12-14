@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import {
   SOORT_LABEL,
+  VERDIEPINGEN,
   type Apparaat,
   type ApparaatStand,
+  type BedienActie,
   type BedienUitkomst,
   type Ruimte,
   type Verdieping,
   type Verlichting as VerlichtingData,
 } from '@thuis/shared';
-import { bedien as bedienApi, ruimteUit as ruimteUitApi } from '../api';
+import { bedien as bedienApi, ruimteUit as ruimteUitApi, verdiepingSchakel } from '../api';
 import type { Laadstatus } from '../usePeriodiek';
 import { Foutmelding } from '../onderdelen/Foutmelding';
 
@@ -17,7 +19,8 @@ import { Foutmelding } from '../onderdelen/Foutmelding';
  * Er is geen ontwerp voor dit scherm in docs/design/schermen/; het volgt de kaartstijl van
  * Klimaat en Beheer. Alleen beheerders: verraadt aanwezigheid.
  *
- * Bedienen is alleen aan/uit per apparaat en "Alles uit" per ruimte. Het kan alleen als de
+ * Bedienen is alleen aan/uit per apparaat, "Alles uit" per ruimte (met bevestiging) en de
+ * snelknoppen per verdieping onderaan (zonder bevestiging). Het kan alleen als de
  * API het toestaat (bedienen = 'aan') en het apparaat `bedienbaar` is (huis.json).
  * Een tik zet de schakelaar meteen om (optimistisch); daarna tonen we de echte stand die HA
  * teruggeeft. Mislukt het, dan gaat de schakelaar terug en staat er een duidelijke melding.
@@ -88,29 +91,29 @@ function ApparaatRij({
   );
 }
 
-function RuimteKaart({ ruimte, kanBedienen }: { ruimte: Ruimte; kanBedienen: boolean }) {
-  // Echte stand uit HA na een actie, tot de volgende verversing.
+/** Voert een actie uit met optimistische stand; geeft een foutmelding terug, of null. */
+type VoerUit = (ids: string[], doel: ApparaatStand, werk: () => Promise<BedienUitkomst>) => Promise<string | null>;
+
+/**
+ * Gedeelde stand van alle apparaten op het scherm, zodat een snelknop per verdieping en de
+ * schakelaars in de ruimtes hetzelfde tonen. `na` = echte stand uit HA na een actie (tot de
+ * volgende verversing), `verwacht` = optimistische stand terwijl een actie loopt.
+ */
+function useBediening(data: VerlichtingData | undefined) {
   const [na, setNa] = useState<Record<string, Apparaat>>({});
-  // Optimistische stand per apparaat terwijl de actie loopt.
   const [verwacht, setVerwacht] = useState<Record<string, ApparaatStand>>({});
-  const [melding, setMelding] = useState<{ fout: boolean; tekst: string } | null>(null);
-  const [bevestig, setBevestig] = useState(false);
   // Verse gegevens van de server vervangen de stand van na de actie.
-  const [vorigeRuimte, setVorigeRuimte] = useState(ruimte);
-  if (ruimte !== vorigeRuimte) {
-    setVorigeRuimte(ruimte);
+  const [vorige, setVorige] = useState(data);
+  if (data !== vorige) {
+    setVorige(data);
     setNa({});
   }
 
-  const apparaten = ruimte.apparaten.map((a) => {
+  const toon = (a: Apparaat): Apparaat => {
     const echt = na[a.id] ?? a;
     const v = verwacht[a.id];
     return v ? { ...echt, stand: v } : echt;
-  });
-  const aan = apparaten.filter((a) => a.stand === 'aan').length;
-  const uitDoel = apparaten.filter((a) => a.bedienbaar && a.stand === 'aan');
-  const kopId = `ruimte-${ruimte.gebied ?? 'zonder'}`;
-  const ruimteBezig = Object.keys(verwacht).length > 0;
+  };
 
   const zetVerwacht = (ids: string[], stand: ApparaatStand | null) =>
     setVerwacht((v) => {
@@ -122,29 +125,59 @@ function RuimteKaart({ ruimte, kanBedienen }: { ruimte: Ruimte; kanBedienen: boo
       return n;
     });
 
-  const voerUit = async (ids: string[], doel: ApparaatStand, werk: () => Promise<BedienUitkomst>) => {
-    setMelding(null);
+  const voerUit: VoerUit = async (ids, doel, werk) => {
     zetVerwacht(ids, doel);
     try {
       const u = await werk();
       // De echte stand uit HA, ook als het mislukte: de schakelaar springt dan terug.
       setNa((v) => ({ ...v, ...Object.fromEntries(u.apparaten.map((a) => [a.id, a])) }));
-      if (!u.gelukt) setMelding({ fout: true, tekst: u.melding ?? 'Het schakelen is niet gelukt.' });
+      return u.gelukt ? null : (u.melding ?? 'Het schakelen is niet gelukt.');
     } catch (err) {
-      setMelding({ fout: true, tekst: `Niet gelukt: ${err instanceof Error ? err.message : String(err)}` });
+      return `Niet gelukt: ${err instanceof Error ? err.message : String(err)}`;
     } finally {
       zetVerwacht(ids, null);
     }
   };
 
+  return { toon, bezig: (id: string) => id in verwacht, voerUit };
+}
+
+function RuimteKaart({
+  ruimte,
+  apparaten,
+  kanBedienen,
+  bezig,
+  voerUit,
+}: {
+  ruimte: Ruimte;
+  /** Met de stand zoals het scherm die toont (optimistisch / na een actie). */
+  apparaten: Apparaat[];
+  kanBedienen: boolean;
+  bezig: (id: string) => boolean;
+  voerUit: VoerUit;
+}) {
+  const [melding, setMelding] = useState<{ fout: boolean; tekst: string } | null>(null);
+  const [bevestig, setBevestig] = useState(false);
+
+  const aan = apparaten.filter((a) => a.stand === 'aan').length;
+  const uitDoel = apparaten.filter((a) => a.bedienbaar && a.stand === 'aan');
+  const kopId = `ruimte-${ruimte.gebied ?? 'zonder'}`;
+  const ruimteBezig = apparaten.some((a) => bezig(a.id));
+
+  const start = async (ids: string[], doel: ApparaatStand, werk: () => Promise<BedienUitkomst>) => {
+    setMelding(null);
+    const fout = await voerUit(ids, doel, werk);
+    if (fout) setMelding({ fout: true, tekst: fout });
+  };
+
   const schakel = (a: Apparaat) => {
     const actie = a.stand === 'aan' ? 'uit' : 'aan';
-    void voerUit([a.id], actie, () => bedienApi({ apparaat: a.id, actie }));
+    void start([a.id], actie, () => bedienApi({ apparaat: a.id, actie }));
   };
 
   const allesUit = () => {
     setBevestig(false);
-    void voerUit(
+    void start(
       uitDoel.map((a) => a.id),
       'uit',
       () => ruimteUitApi({ gebied: ruimte.gebied!, bevestigd: true }),
@@ -164,7 +197,7 @@ function RuimteKaart({ ruimte, kanBedienen }: { ruimte: Ruimte; kanBedienen: boo
         )}
       </div>
       {apparaten.map((a) => (
-        <ApparaatRij key={a.id} a={a} kanBedienen={kanBedienen} bezig={a.id in verwacht} schakel={schakel} />
+        <ApparaatRij key={a.id} a={a} kanBedienen={kanBedienen} bezig={bezig(a.id)} schakel={schakel} />
       ))}
       {kanBedienen && ruimte.gebied && (uitDoel.length > 0 || bevestig) && (
         <div className="ruimte-uit">
@@ -199,12 +232,91 @@ function RuimteKaart({ ruimte, kanBedienen }: { ruimte: Ruimte; kanBedienen: boo
   );
 }
 
+/**
+ * Snelknoppen per verdieping, in een vaste balk onderaan (boven de tabbalk). Eén tik voert
+ * direct uit, zonder bevestiging. Alleen bedienbare apparaten tellen mee; niet-beschikbare
+ * worden overgeslagen. Iets aan: "Alles uit"; alles uit: "Alles aan"; gemengd: allebei.
+ */
+function VerdiepingBalk({
+  verdiepingen,
+  bezig,
+  voerUit,
+}: {
+  verdiepingen: { id: Verdieping; apparaten: Apparaat[] }[];
+  bezig: (id: string) => boolean;
+  voerUit: VoerUit;
+}) {
+  const [melding, setMelding] = useState<string | null>(null);
+  const zichtbaar = verdiepingen
+    .map((v) => ({ ...v, doel: v.apparaten.filter((a) => a.bedienbaar && a.stand !== 'niet beschikbaar') }))
+    .filter((v) => v.doel.length > 0);
+  if (zichtbaar.length === 0) return null;
+
+  const druk = async (v: Verdieping, doel: Apparaat[], actie: BedienActie) => {
+    setMelding(null);
+    const ids = doel.filter((a) => a.stand !== actie).map((a) => a.id);
+    const fout = await voerUit(ids, actie, () => verdiepingSchakel({ verdieping: v, actie }));
+    if (fout) setMelding(`${VERDIEPING_TITEL[v]}: ${fout}`);
+  };
+
+  return (
+    <section className="verdieping-balk" aria-label="Snelknoppen per verdieping">
+      {melding && (
+        <p className="label label-fout verdieping-melding" role="alert">
+          <span className="bol" aria-hidden="true" /> {melding}
+        </p>
+      )}
+      <div className="verdieping-knoppen" style={{ gridTemplateColumns: `repeat(${zichtbaar.length}, minmax(0, 1fr))` }}>
+        {zichtbaar.map((v) => {
+          const aan = v.doel.filter((a) => a.stand === 'aan').length;
+          const loopt = v.doel.some((a) => bezig(a.id));
+          const titel = VERDIEPING_TITEL[v.id];
+          return (
+            <div key={v.id} role="group" aria-label={titel} className="verdieping-groep">
+              <div className="verdieping-naam">
+                <span className="vet">{titel}</span> <span className="zacht">{aan} aan</span>
+              </div>
+              {aan < v.doel.length && (
+                <button
+                  type="button"
+                  className="knop knop-snel"
+                  aria-label={`${titel}: alles aan`}
+                  disabled={loopt}
+                  onClick={() => void druk(v.id, v.doel, 'aan')}
+                >
+                  Alles aan
+                </button>
+              )}
+              {aan > 0 && (
+                <button
+                  type="button"
+                  className="knop knop-snel knop-donker"
+                  aria-label={`${titel}: alles uit`}
+                  disabled={loopt}
+                  onClick={() => void druk(v.id, v.doel, 'uit')}
+                >
+                  Alles uit
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function Verlichting({ status }: { status: Laadstatus<VerlichtingData> }) {
   const data = 'data' in status ? status.data : undefined;
   const kanBedienen = data?.bedienen === 'aan';
+  const { toon, bezig, voerUit } = useBediening(data);
+  const balk = VERDIEPINGEN.map((v) => ({
+    id: v,
+    apparaten: (data?.ruimtes ?? []).filter((r) => r.verdieping === v).flatMap((r) => r.apparaten.map(toon)),
+  }));
   const groepen: { titel: string; ruimtes: Ruimte[] }[] = [];
   if (data) {
-    for (const v of ['beneden', 'boven', 'zolder'] as const) {
+    for (const v of VERDIEPINGEN) {
       const r = data.ruimtes.filter((x) => x.verdieping === v);
       if (r.length) groepen.push({ titel: VERDIEPING_TITEL[v], ruimtes: r });
     }
@@ -241,11 +353,19 @@ export function Verlichting({ status }: { status: Laadstatus<VerlichtingData> })
           <h2 className="kop-telefoon">{g.titel}</h2>
           <div className="raster-2">
             {g.ruimtes.map((r) => (
-              <RuimteKaart key={r.gebied ?? 'zonder'} ruimte={r} kanBedienen={kanBedienen} />
+              <RuimteKaart
+                key={r.gebied ?? 'zonder'}
+                ruimte={r}
+                apparaten={r.apparaten.map(toon)}
+                kanBedienen={kanBedienen}
+                bezig={bezig}
+                voerUit={voerUit}
+              />
             ))}
           </div>
         </section>
       ))}
+      {kanBedienen && <VerdiepingBalk verdiepingen={balk} bezig={bezig} voerUit={voerUit} />}
     </>
   );
 }

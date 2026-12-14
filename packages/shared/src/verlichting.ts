@@ -68,6 +68,15 @@ export interface RuimteUitVerzoek {
   bevestigd: boolean;
 }
 
+/**
+ * Snelknop per verdieping: alles aan of alles uit, zonder bevestiging. De browser stuurt
+ * alleen de verdieping en de actie; de API kiest zelf de bedienbare apparaten.
+ */
+export interface VerdiepingVerzoek {
+  verdieping: Verdieping;
+  actie: BedienActie;
+}
+
 /** Antwoord na een actie: de echte stand uit HA, niet de verwachte. */
 export interface BedienUitkomst {
   gelukt: boolean;

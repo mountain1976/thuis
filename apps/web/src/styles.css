@@ -1706,6 +1706,63 @@ dd {
   margin: 0 0 8px;
 }
 
+/* Snelknoppen per verdieping: vaste balk onderaan; op de telefoon boven de tabbalk. */
+.verdieping-balk {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0 -8px;
+  padding: 10px 8px calc(10px + env(safe-area-inset-bottom));
+  background: var(--kaart);
+  border: 1px solid var(--rand);
+  border-radius: var(--radius-klein) var(--radius-klein) 0 0;
+  box-shadow: 0 -6px 16px rgb(0 0 0 / 6%);
+}
+
+.verdieping-knoppen {
+  display: grid;
+  gap: 8px;
+}
+
+.verdieping-groep {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.verdieping-naam {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.knop-snel {
+  align-self: stretch;
+  min-height: var(--raak);
+  padding: 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.knop-snel:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.verdieping-melding {
+  margin: 0 0 8px;
+}
+
+@media (max-width: 720px) {
+  .verdieping-balk {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    padding-bottom: 10px;
+    margin: 0 -12px;
+  }
+}
+
 /* Geen verwachting (Forecast.Solar): tekst in plaats van een getal, nooit 0. */
 .cijfer-leeg {
   margin-top: 6px;
